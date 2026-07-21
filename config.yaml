@@ -1,0 +1,204 @@
+# ============================================================
+# 全平台短视频AI运营工作台 — 全局配置文件
+# ============================================================
+
+# --- 项目路径 ---
+paths:
+  root: D:/video-ai-workbench
+  data_dir: D:/video-ai-workbench/data
+  assets_dir: D:/video-ai-workbench/assets
+  outputs_dir: D:/video-ai-workbench/outputs
+  logs_dir: D:/video-ai-workbench/data/logs
+  db_path: D:/video-ai-workbench/data/videos.db
+  tools_dir: D:/video-ai-workbench/tools
+
+# --- FFmpeg 配置 ---
+ffmpeg:
+  executable: D:/video-ai-workbench/tools/ffmpeg.exe
+
+# --- 爬虫配置 ---
+crawler:
+  # 当前启用的平台 (xiaohongshu / douyin)
+  enabled_platforms: ["xiaohongshu"]
+
+  xiaohongshu:
+    # 用户需自行配置Cookie (浏览器F12 -> Application -> Cookies)
+    cookie_str: ""
+    # 搜索基础URL
+    search_url: "https://www.xiaohongshu.com/search_result"
+    # 请求间隔 (秒)
+    request_interval: 5.0
+    # 最大重试次数
+    max_retries: 3
+    # 重试退避基数 (秒)
+    retry_backoff: 10.0
+    # 默认搜索关键词
+    default_keywords:
+      - "科技数码"
+      - "好物推荐"
+      - "干货分享"
+
+  douyin:
+    cookie_str: ""
+    request_interval: 3.0
+    max_retries: 3
+    retry_backoff: 15.0
+    default_keywords:
+      - "科技数码"
+      - "测评"
+
+  # 反爬通用设置
+  anti_detect:
+    # 是否使用 playwright-stealth
+    use_stealth: true
+    # 随机化 User-Agent 列表
+    user_agents:
+      - "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.38"
+      - "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    # 代理配置 (可选, 格式: http://host:port)
+    proxy: null
+
+  # 数据去重
+  dedup_method: "md5"  # md5 of url
+  # 视频下载并发数
+  download_workers: 2
+  # 下载视频最大时长 (秒)
+  max_video_duration: 600
+  # 爬取结果输出目录
+  output_dir: D:/video-ai-workbench/data/crawler
+
+# --- 视频下载配置 ---
+downloads:
+  output_dir: D:/video-ai-workbench/data/downloads
+  ytdl_cache_dir: D:/video-ai-workbench/data/ytdl_cache
+
+# --- 素材库配置 ---
+assets:
+  # CLIP模型
+  clip_model: "ViT-B-32"              # ViT-B-32 / ViT-B-16 / chinese-clip-vit-base-patch16
+  clip_pretrained: "openai"           # openai / laion2b_s34b_b79k (见 open_clip.list_pretrained())
+  clip_device: "cpu"                  # cpu / cuda
+  # 嵌入向量维度
+  embedding_dim: 512
+  # 相似搜索返回数
+  top_k: 20
+  # 本地素材目录 (绝对路径，绝不写 C 盘)
+  local_dir: D:/video-ai-workbench/assets/local
+  clips_dir: D:/video-ai-workbench/assets/clips
+  bgm_dir: D:/video-ai-workbench/assets/bgm
+  sfx_dir: D:/video-ai-workbench/assets/sfx
+  # 素材扫描目录列表 (scanner 遍历用)
+  local_dirs:
+    - D:/video-ai-workbench/assets/local
+    - D:/video-ai-workbench/assets/clips
+    - D:/video-ai-workbench/assets/bgm
+    - D:/video-ai-workbench/assets/sfx
+  # 排除目录（扫描/搜索时跳过）
+  exclude_dirs:
+    - D:/video-ai-workbench/assets/local/test_photos
+  # 排除文件名模式 (glob)
+  exclude_patterns:
+    - "test_*.jpg"
+    - "test_*.png"
+  # 支持的媒体格式
+  video_extensions: [".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"]
+  image_extensions: [".jpg", ".jpeg", ".png", ".webp", ".bmp"]
+  audio_extensions: [".mp3", ".wav", ".aac", ".flac", ".m4a"]
+  # 视频帧采样间隔 (秒)
+  frame_sample_interval: 2.0
+  # Phase 1.2: 音频和水印策略
+  source_audio_policy: mute          # mute / keep
+  prefer_clean_assets: true
+  watermark_penalty: 0.2             # 疑似水印素材降权系数
+  exclude_watermarked: false         # true=直接排除水印素材
+  watermark_keywords:                # 文件名/路径含以下关键词视为水印
+    - "douyin"
+    - "xhs"
+    - "watermark"
+    - "抖音"
+    - "小红书"
+    - "快手"
+
+# --- AI分析配置 ---
+analyzer:
+  # Whisper模型 (tiny / base / small / medium / large-v3)
+  whisper_model: "medium"
+  whisper_device: "cpu"       # cpu / cuda
+  whisper_compute_type: "int8"  # float32 / float16 / int8
+
+  # 场景检测
+  scene_threshold: 30.0       # PySceneDetect 阈值
+  min_scene_duration: 0.5     # 最短视频段 (秒)
+
+  # 音源分离
+  demucs_model: "htdemucs"   # htdemucs / htdemucs_ft / htdemucs_6s
+
+  # LLM
+  llm:
+    provider: "ollama"        # ollama / openai / deepseek
+    ollama:
+      base_url: "http://localhost:11434"
+      model: "qwen2.5:7b"
+    openai:
+      api_key: ""
+      base_url: "https://api.openai.com/v1"  # 可改为国内兼容API地址
+      model: "gpt-4o"
+    deepseek:
+      api_key: ""  # 请通过环境变量 DEEPSEEK_API_KEY 设置
+      base_url: "https://api.deepseek.com"
+      model: "deepseek-chat"
+
+# --- 视频合成配置 ---
+editor:
+  engine: "moviepy"           # moviepy / jianying (实验)
+  resolution: [1080, 1920]    # 默认竖屏 9:16
+  fps: 30
+  video_codec: "libx264"
+  audio_codec: "aac"
+  bitrate: "5000k"
+  # 转场默认时长 (秒)
+  default_transition_duration: 0.5
+  # 字幕默认样式
+  subtitle:
+    font: "Microsoft YaHei"
+    font_size: 48
+    color: "white"
+    stroke_color: "black"
+    stroke_width: 2
+    position: ["center", "bottom"]
+    margin_bottom: 120
+
+# --- 发布配置 ---
+publisher:
+  # 默认平台
+  platforms: ["xiaohongshu"]
+
+  xiaohongshu:
+    # 小红书开放平台配置 (需开发者资质)
+    app_id: ""
+    app_secret: ""
+    redirect_uri: ""
+    # 模拟发布 (无真实API时使用)
+    mock: true
+
+  douyin:
+    client_key: ""
+    client_secret: ""
+    mock: true
+
+  # 定时监测间隔 (分钟)
+  monitor_interval: 30
+
+# --- 模型缓存 & 临时目录 (强制 D 盘，禁止向 C 盘写入大文件) ---
+model_cache:
+  torch_home: D:/model_cache/torch
+  huggingface_home: D:/model_cache/huggingface
+  whisper_cache: D:/model_cache/whisper
+temp_dir: D:/temp
+
+# --- 日志配置 ---
+logging:
+  level: "INFO"              # DEBUG / INFO / WARNING / ERROR
+  format: "{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} | {message}"
+  rotation: "10 MB"
+  retention: "30 days"

@@ -1,0 +1,48 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Generated outputs
+outputs/
+*.log
+temp/
+tmp/
+
+# Local databases and caches
+data/*.db
+data/*.sqlite*
+.cache/
+models/
+
+# Large media assets
+assets/production/
+assets/reference/
+assets/rejected/
+assets/inbox/
+assets/bgm/
+assets/sfx/
+assets/cache/
+
+# Binary indexes
+assets/index/*.npy
+assets/index/*.npz
+assets/index/*.pt
+assets/index/*.pth
+assets/index/*.bin
+assets/index/*.pkl
+
+# Local binaries and editors
+tools/*.exe
+.vscode/
+.idea/
+build/
+dist/

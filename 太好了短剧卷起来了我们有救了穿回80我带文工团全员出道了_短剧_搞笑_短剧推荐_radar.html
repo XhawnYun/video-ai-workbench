@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  body { font-family: 'Microsoft YaHei', sans-serif; display:flex; justify-content:center; align-items:center; min-height:100vh; background:#0f0f23; margin:0; }
+  .card { background:#1a1a2e; border-radius:16px; padding:40px; width:600px; box-shadow:0 0 40px rgba(233,69,96,0.15); }
+  h2 { color:#fff; text-align:center; margin:0 0 4px; }
+  .score { color:#e94560; text-align:center; font-size:48px; font-weight:bold; margin:8px 0 24px; }
+  .chart-container { width:400px; height:400px; margin:0 auto; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>爆款要素雷达图</h2>
+  <div class="score">81<span style="font-size:20px;color:#888">/100</span></div>
+  <div class="chart-container">
+    <canvas id="radar"></canvas>
+  </div>
+</div>
+<script>
+new Chart(document.getElementById('radar'), {
+  type: 'radar',
+  data: {
+    labels: ["钩子力度", "画面质量", "音频吸引", "剪辑节奏", "信息密度"],
+    datasets: [{
+      label: '评分',
+      data: [40, 85, 100, 100, 78],
+      backgroundColor: 'rgba(233,69,96,0.2)',
+      borderColor: '#e94560',
+      borderWidth: 2,
+      pointBackgroundColor: '#e94560',
+      pointRadius: 5,
+    }]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      r: {
+        beginAtZero: true,
+        max: 100,
+        ticks: { color: '#888', backdropColor: 'transparent' },
+        grid: { color: 'rgba(255,255,255,0.1)' },
+        pointLabels: { color: '#ccc', font: { size: 14 } },
+      }
+    },
+    plugins: { legend: { display: false } }
+  }
+});
+</script>
+</body>
+</html>

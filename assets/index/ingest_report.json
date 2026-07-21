@@ -1,0 +1,338 @@
+{
+  "files": [
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000112-a06e7d7745de.mp4",
+      "file_name": "未命名543543554676_00000112-a06e7d7745de.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2448,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.245)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000112-a06e7d7745de.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000112.mp4",
+      "file_name": "未命名543543554676_00000112.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2448,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.245)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000112.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000119.mp4",
+      "file_name": "未命名543543554676_00000119.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2487,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.249)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000119.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000125-ca40703d98e4.mp4",
+      "file_name": "未命名543543554676_00000125-ca40703d98e4.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "nature",
+      "confidence": 0.2596,
+      "top_label": "scenery.nature",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.nature (score=0.260)",
+      "target_path": "assets/production/scenery/nature/未命名543543554676_00000125-ca40703d98e4.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000125.mp4",
+      "file_name": "未命名543543554676_00000125.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "nature",
+      "confidence": 0.2596,
+      "top_label": "scenery.nature",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.nature (score=0.260)",
+      "target_path": "assets/production/scenery/nature/未命名543543554676_00000125.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000192-e89b438a673a.mp4",
+      "file_name": "未命名543543554676_00000192-e89b438a673a.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.237,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.237)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000192-e89b438a673a.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000192.mp4",
+      "file_name": "未命名543543554676_00000192.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.237,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.237)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000192.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000201-77ebb62a2162.mp4",
+      "file_name": "未命名543543554676_00000201-77ebb62a2162.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "broll",
+      "confidence": 0.2568,
+      "top_label": "scenery.broll",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.broll (score=0.257)",
+      "target_path": "assets/production/scenery/broll/未命名543543554676_00000201-77ebb62a2162.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000201.mp4",
+      "file_name": "未命名543543554676_00000201.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "broll",
+      "confidence": 0.2568,
+      "top_label": "scenery.broll",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.broll (score=0.257)",
+      "target_path": "assets/production/scenery/broll/未命名543543554676_00000201.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000253.mp4",
+      "file_name": "未命名543543554676_00000253.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2318,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.232)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000253.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000268.mp4",
+      "file_name": "未命名543543554676_00000268.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2446,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.245)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000268.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000273.mp4",
+      "file_name": "未命名543543554676_00000273.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2423,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.242)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000273.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000399.mp4",
+      "file_name": "未命名543543554676_00000399.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "broll",
+      "confidence": 0.2553,
+      "top_label": "scenery.broll",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.broll (score=0.255)",
+      "target_path": "assets/production/scenery/broll/未命名543543554676_00000399.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000414.mp4",
+      "file_name": "未命名543543554676_00000414.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.2261,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.226)",
+      "target_path": "assets/inbox/needs_review/未命名543543554676_00000414.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000459.mp4",
+      "file_name": "未命名543543554676_00000459.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "nature",
+      "confidence": 0.251,
+      "top_label": "scenery.nature",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.nature (score=0.251)",
+      "target_path": "assets/production/scenery/nature/未命名543543554676_00000459.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名543543554676_00000816.mp4",
+      "file_name": "未命名543543554676_00000816.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "nature",
+      "confidence": 0.2503,
+      "top_label": "scenery.nature",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.nature (score=0.250)",
+      "target_path": "assets/production/scenery/nature/未命名543543554676_00000816.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名646476uu01617163.mp4",
+      "file_name": "未命名646476uu01617163.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "unknown",
+      "suggested_category": "unknown",
+      "confidence": 0.242,
+      "top_label": "unknown",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "needs_review",
+      "reason": "unknown classification (score=0.242)",
+      "target_path": "assets/inbox/needs_review/未命名646476uu01617163.mp4"
+    },
+    {
+      "file": "assets\\inbox\\scenery_test\\风景视频剪辑素材+教程\\素材\\视屏素材\\未命名646476uu06373308.mp4",
+      "file_name": "未命名646476uu06373308.mp4",
+      "media_type": "video",
+      "duration": 0.0,
+      "resolution": "?",
+      "orientation": "unknown",
+      "suggested_domain": "scenery",
+      "suggested_category": "nature",
+      "confidence": 0.2588,
+      "top_label": "scenery.nature",
+      "quality_flags": [
+        "no_audio"
+      ],
+      "decision": "production",
+      "reason": "classified as scenery.nature (score=0.259)",
+      "target_path": "assets/production/scenery/nature/未命名646476uu06373308.mp4"
+    }
+  ],
+  "total": 18,
+  "dry_run": false,
+  "mode": "copy",
+  "stats": {
+    "production": 8,
+    "reference": 0,
+    "rejected": 0,
+    "needs_review": 10,
+    "skipped": 0
+  }
+}

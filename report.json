@@ -1,0 +1,280 @@
+{
+  "meta": {
+    "video_path": "outputs\\test_video.mp4",
+    "video_name": "test_video.mp4",
+    "duration_sec": 6.0,
+    "analysis_time": "2026-06-23T17:42:24.776497",
+    "analyzer_version": "2.0.0"
+  },
+  "scenes": [
+    {
+      "scene_id": 1,
+      "start_sec": 0.0,
+      "end_sec": 2.0,
+      "duration_sec": 2.0,
+      "mid_time_sec": 1.0,
+      "shot_type": "medium",
+      "transition_in": "cut",
+      "confidence": 1.0,
+      "visual": {
+        "camera_motion": "static",
+        "composition": "symmetric",
+        "dominant_colors": [
+          "#fb0000",
+          "#fafcf9",
+          "#fdc0bb"
+        ],
+        "subject_position": "top_third",
+        "brightness": 0.296,
+        "saturation": 0.997,
+        "color_temp": "warm",
+        "contrast": 0.068
+      }
+    },
+    {
+      "scene_id": 2,
+      "start_sec": 2.0,
+      "end_sec": 6.0,
+      "duration_sec": 4.0,
+      "mid_time_sec": 4.0,
+      "shot_type": "wide",
+      "transition_in": "dissolve",
+      "confidence": 1.0,
+      "visual": {
+        "camera_motion": "static",
+        "composition": "symmetric",
+        "dominant_colors": [
+          "#00fd00",
+          "#fafdfc",
+          "#bffec0"
+        ],
+        "subject_position": "left_third",
+        "brightness": 0.585,
+        "saturation": 0.998,
+        "color_temp": "cool",
+        "contrast": 0.034
+      }
+    }
+  ],
+  "audio": {
+    "has_bgm": false,
+    "bgm_genre": "unknown",
+    "bgm_bpm": 0.0,
+    "bgm_key": "unknown",
+    "voice_gender": "none",
+    "voice_speed_chars_per_sec": 0.0,
+    "voice_pitch_mean_hz": 0.0,
+    "sfx_events": [],
+    "bgm_path": "",
+    "vocals_path": ""
+  },
+  "script": {
+    "full_text": "",
+    "segments": [],
+    "structure": {},
+    "language": "zh",
+    "speech_rate_chars_per_sec": 0.0,
+    "top_keywords": []
+  },
+  "editing": {
+    "avg_shot_duration_sec": 3.0,
+    "shot_count": 2,
+    "tempo_curve": [
+      2.0,
+      4.0
+    ],
+    "rhythm_curve": [
+      [
+        0.0,
+        1
+      ],
+      [
+        2.0,
+        0
+      ],
+      [
+        4.0,
+        1
+      ]
+    ],
+    "tempo_variance": 1.0,
+    "transitions": [
+      {
+        "type": "cut",
+        "count": 1
+      },
+      {
+        "type": "dissolve",
+        "count": 1
+      }
+    ],
+    "text_appearances": []
+  },
+  "viral_factors": {
+    "overall_score": 56,
+    "dimensions": {
+      "hook_strength": 40,
+      "visual_quality": 70,
+      "audio_appeal": 40,
+      "pacing": 100,
+      "information_density": 30
+    }
+  },
+  "emotion": {
+    "summary": {
+      "dominant_emotion": "neutral",
+      "avg_intensity": 0.1,
+      "peak_emotion": "neutral",
+      "peak_intensity": 0.1,
+      "peak_sec": 0.0,
+      "emotion_diversity": 0,
+      "distribution": {
+        "neutral": 1.0
+      }
+    },
+    "curve": [
+      {
+        "sec": 0.0,
+        "emotion": "neutral",
+        "intensity": 0.1
+      },
+      {
+        "sec": 1.0,
+        "emotion": "neutral",
+        "intensity": 0.1
+      },
+      {
+        "sec": 2.0,
+        "emotion": "neutral",
+        "intensity": 0.1
+      },
+      {
+        "sec": 3.0,
+        "emotion": "neutral",
+        "intensity": 0.1
+      },
+      {
+        "sec": 4.0,
+        "emotion": "neutral",
+        "intensity": 0.1
+      },
+      {
+        "sec": 5.0,
+        "emotion": "neutral",
+        "intensity": 0.1
+      }
+    ]
+  },
+  "hook": {
+    "type": "利益型",
+    "score": 0.3,
+    "reason": [
+      "未检测到开篇文案，根据视频类型推测"
+    ],
+    "all_scores": {
+      "利益型": 0.3
+    }
+  },
+  "multimodal": {
+    "alignment": {
+      "score": 0.6,
+      "bpm": 0.0,
+      "cuts_per_sec": 0.33,
+      "alignment_ratio": 0.5,
+      "level": "medium"
+    },
+    "sync": {
+      "score": 0.0,
+      "text_segments": 0,
+      "visual_scenes": 2,
+      "coverage_ratio": 0.0,
+      "level": "low"
+    },
+    "coherence": {
+      "score": 0.4,
+      "emotion_intensity": 0.1,
+      "audio_energy": 0.5,
+      "energy_gap": 0.4,
+      "level": "low"
+    },
+    "synergy": {
+      "score": 0.65,
+      "hook_fast_opening": false,
+      "cta_slow_ending": false,
+      "tempo_variance": 1.0,
+      "level": "medium"
+    },
+    "fusion_score": 0.41,
+    "recommendations": [
+      "文字与画面覆盖不足(=0.00) — 建议为每个文案段落匹配对应的画面素材"
+    ]
+  },
+  "viral_formula": {
+    "hook": "承诺直接利益，'免费白嫖'、'省下500元'",
+    "emotion": "信息驱动 — 干货型，快节奏+数据支撑+字幕强化",
+    "editing": "中等节奏 — 3-5秒/镜头，适合教程/测评类",
+    "subtitle_style": "底部横条 — 半透明底+白字，适合Vlog",
+    "bgm_type": "无BGM — 纯人声或环境音",
+    "replicable_elements": [
+      "节奏变化丰富(tempo=1.0) — 避免视觉疲劳",
+      "转场多样化: dissolve, cut",
+      "偏高饱和度 — 画面鲜亮吸睛"
+    ],
+    "viral_score": 65.0
+  },
+  "platform": {
+    "douyin": {
+      "score": 47.0,
+      "label": "抖音",
+      "dimensions": {
+        "duration": 0.4,
+        "speech_rate": 0.0,
+        "subtitle_density": 0.4,
+        "editing_frequency": 1.0,
+        "bgm_bpm": 0.5,
+        "emotion_match": 0.3
+      },
+      "recommendation": "时长建议调整到15-60秒；语速偏慢，建议加速口播节奏",
+      "profile_description": "强节奏、快语速、多转场，追求前3秒完播率"
+    },
+    "xiaohongshu": {
+      "score": 40.0,
+      "label": "小红书",
+      "dimensions": {
+        "duration": 0.2,
+        "speech_rate": 0.0,
+        "subtitle_density": 0.2,
+        "editing_frequency": 1.0,
+        "bgm_bpm": 0.5,
+        "emotion_match": 0.3
+      },
+      "recommendation": "时长建议调整到30-120秒；字幕密度偏低，建议增加文字覆盖；语速偏慢，建议加速口播节奏",
+      "profile_description": "精致封面+详实内容，用户搜索场景为主，信息密度高"
+    },
+    "kuaishou": {
+      "score": 52.5,
+      "label": "快手",
+      "dimensions": {
+        "duration": 0.6,
+        "speech_rate": 0.0,
+        "subtitle_density": 0.5,
+        "editing_frequency": 1.0,
+        "bgm_bpm": 0.5,
+        "emotion_match": 0.3
+      },
+      "recommendation": "语速偏慢，建议加速口播节奏",
+      "profile_description": "接地气、真人出镜、信任感强，老铁文化注重真实感"
+    },
+    "best_platform": "kuaishou",
+    "best_score": 52.5
+  },
+  "speech_rate": {
+    "chars_per_second": 0.0,
+    "words_per_second": 0.0,
+    "pause_ratio": 0.0,
+    "speech_density": "low",
+    "speech_density_value": 0.0,
+    "avg_segment_duration": 0.0,
+    "total_speech_duration": 0.0
+  }
+}

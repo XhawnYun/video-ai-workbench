@@ -1,0 +1,14 @@
+src/rewriter/
+├── __init__.py            (  107 lines) — 模块文档 + 公共 API 导出
+├── asset_query.py         (  401 lines) — V2/半升级: 素材搜索关键词生成
+├── llm_client.py          (  260 lines) — V1: LLM 后端封装 (Ollama/DeepSeek/OpenAI)
+├── models.py              (  809 lines) — V1: 核心数据模型 (4 dataclass)
+├── models_v2.py           (1,142 lines) — V2: 恢复的数据模型 (12 dataclass)
+├── prompt_builder.py      (1,053 lines) — V1: LLM Prompt 构建器
+├── script_gen.py          (  600 lines) — V2: 端到端流水线编排器 (Broken — 依赖缺失)
+├── storyboard.py          (  978 lines) — V1: 分镜表构建器
+├── structure_parser.py    (1,179 lines) — V1: 爆点提取器
+├── templates.py           (  692 lines) — V1: 模板库 (文案/分镜/滤镜/BGM)
+└── text_rewrite.py        (1,590 lines) — V1: 文案重写引擎
+
+Total: 11 files, 8,811 lines

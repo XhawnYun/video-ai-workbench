@@ -1,0 +1,12 @@
+{
+  "has_bgm": false,
+  "bgm_genre": "unknown",
+  "bgm_bpm": 0.0,
+  "bgm_key": "unknown",
+  "voice_gender": "none",
+  "voice_speed_chars_per_sec": 0.0,
+  "voice_pitch_mean_hz": 0.0,
+  "sfx_events": [],
+  "bgm_path": "",
+  "vocals_path": ""
+}

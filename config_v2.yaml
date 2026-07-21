@@ -1,0 +1,27 @@
+video_agent_os:
+  agents:
+    creative:
+      creativity_level: medium
+      enabled: true
+      llm_provider: claude
+      meme_database: data/memes/
+    editing:
+      auto_export: true
+      command_language: zh-CN
+      enabled: true
+      engine: jianying
+    hotspot:
+      enabled: true
+      hotspot_threshold: 1000
+      platforms:
+      - douyin
+      - xiaohongshu
+      - bilibili
+      - kuaishou
+      update_interval: 300
+  storage:
+    creative_ideas: data/ideas/
+    editing_projects: data/projects/
+    exports: outputs/
+    hotspot_data: data/hotspots/
+  version: 2.0.0
