@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Bash(python3 -c ' *)",
-      "Bash(python -m src.analyzer.run --help)",
-      "Bash(python -c ' *)"
-    ]
-  }
-}
