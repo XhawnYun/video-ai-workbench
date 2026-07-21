@@ -46,3 +46,30 @@ tools/*.exe
 .idea/
 build/
 dist/
+
+# Claude local settings
+.claude/
+
+# User-local media
+assets/local/
+assets/disabled_test_photos/
+
+# Generated indexes
+assets/index/*.json
+assets/index/*.npy
+assets/index/*.npz
+assets/index/*.pt
+assets/index/*.pth
+assets/index/*.bin
+assets/index/*.pkl
+
+# Local caches and temporary media
+pip_cache/
+data/downloads/
+data/debug/
+
+# Generated reports
+*_report.html
+*_report.json
+*_radar.png
+reports/
