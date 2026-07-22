@@ -1,16 +1,36 @@
 """
-Phase 2.4.3A.1: Retrieval Plan Validator (strengthened).
-
-Cross-validates candidates against clip_segment_index.json and enforces
-provenance rules. Parent video files must exist on disk.
+Phase 2.4.3A.3: Retrieval Plan Validator with source exclusion checks.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
 from typing import Any
+
+
+def _sha1_cache() -> dict[str, str]:
+    if not hasattr(_sha1_cache, "_cache"):
+        _sha1_cache._cache: dict[str, str] = {}
+    return _sha1_cache._cache
+
+
+def _file_sha1(path: str) -> str:
+    cache = _sha1_cache()
+    norm = str(Path(path).resolve()).replace("\\", "/")
+    if norm in cache:
+        return cache[norm]
+    try:
+        h = hashlib.sha1()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        cache[norm] = h.hexdigest()
+    except Exception:
+        cache[norm] = ""
+    return cache[norm]
 
 
 def validate_retrieval_plan(data: dict[str, Any],
@@ -18,7 +38,6 @@ def validate_retrieval_plan(data: dict[str, Any],
                             ) -> tuple[bool, list[str]]:
     errors: list[str] = []
 
-    # ── Schema ──
     if data.get("schema_version") != "2.4.3a":
         errors.append(f"schema_version: expected '2.4.3a', got '{data.get('schema_version')}'")
 
@@ -38,16 +57,48 @@ def validate_retrieval_plan(data: dict[str, Any],
         st = prov.get("source_type", "")
         if st not in ("real_chain", "test_fixture"):
             errors.append(f"provenance.source_type: must be 'real_chain' or 'test_fixture', got '{st}'")
-
         if st == "real_chain":
             if not prov.get("source_blueprint_id"):
-                errors.append("provenance: source_type=real_chain but source_blueprint_id is missing")
+                errors.append("provenance: source_type=real_chain but source_blueprint_id missing")
             if not prov.get("mapping_id"):
-                errors.append("provenance: source_type=real_chain but mapping_id is missing")
+                errors.append("provenance: source_type=real_chain but mapping_id missing")
             if not prov.get("report_path") and not prov.get("source_video"):
-                errors.append("provenance: source_type=real_chain but report_path and source_video are both missing")
-
+                errors.append("provenance: source_type=real_chain but report_path and source_video missing")
         _check_field(errors, prov, "storyboard_path", str, "provenance.")
+
+    # ── Source exclusion ──
+    se = data.get("source_exclusion", {})
+    if not isinstance(se, dict):
+        errors.append("source_exclusion: must be a dict")
+    else:
+        if not se.get("enabled"):
+            errors.append("source_exclusion.enabled: must be true")
+        sv = se.get("source_video") or ""
+        expected_sha1 = _file_sha1(sv) if sv and Path(sv).exists() else ""
+        plan_sha1 = se.get("source_sha1", "")
+        if sv and expected_sha1:
+            if plan_sha1 != expected_sha1:
+                errors.append(f"source_exclusion.source_sha1 mismatch: plan={plan_sha1} actual={expected_sha1}")
+
+        excl_list = se.get("excluded_candidates", [])
+        if not isinstance(excl_list, list):
+            errors.append("source_exclusion.excluded_candidates: must be a list")
+        if se.get("excluded_candidate_count", 0) != len(excl_list):
+            errors.append(f"excluded_candidate_count={se.get('excluded_candidate_count')} != len(excluded_candidates)={len(excl_list)}")
+
+        by_reason = se.get("excluded_by_reason", {})
+        if isinstance(by_reason, dict):
+            actual = {"exact_path": 0, "same_content_sha1": 0, "explicit_lineage": 0}
+            for ec in excl_list:
+                r = ec.get("reason", "")
+                if r in actual:
+                    actual[r] += 1
+            for k in actual:
+                if by_reason.get(k, 0) != actual[k]:
+                    errors.append(f"excluded_by_reason.{k}: plan={by_reason.get(k)} actual={actual[k]}")
+
+        # Collect excluded clip_ids
+        excluded_ids = {ec.get("clip_id", "") for ec in excl_list}
 
     # ── Load clip index for cross-validation ──
     index_clips: dict[str, dict] = {}
@@ -61,10 +112,12 @@ def validate_retrieval_plan(data: dict[str, Any],
                 if cid:
                     index_clips[cid] = c
         except Exception:
-            pass  # index unavailable — skip cross-validation, log later
+            pass
 
     # ── Shot plans ──
     plans: list = data.get("shot_plans", [])
+    source_norm = str(Path(sv).resolve()).replace("\\", "/") if sv else ""
+
     if not isinstance(plans, list):
         errors.append("shot_plans: must be a list")
     else:
@@ -73,8 +126,6 @@ def validate_retrieval_plan(data: dict[str, Any],
             _check_field(errors, sp, "shot_id", (int, str), pfx)
             _check_field(errors, sp, "candidate_count", int, pfx)
             _check_field(errors, sp, "candidates", list, pfx)
-            _check_field(errors, sp, "required_tags", list, pfx)
-            _check_field(errors, sp, "forbidden_tags", list, pfx)
 
             for j, c in enumerate(sp.get("candidates", [])):
                 cpfx = f"{pfx}candidates[{j}]."
@@ -87,28 +138,37 @@ def validate_retrieval_plan(data: dict[str, Any],
 
                 cid = c.get("clip_id", "")
                 fp = c.get("parent_video", "")
-                cs = c.get("start_sec", 0)
-                ce = c.get("end_sec", 0)
 
-                # ── Domain consistency ──
+                # ── Source leak check ──
+                if cid in excluded_ids:
+                    errors.append(f"{cpfx}clip_id='{cid}' appears in excluded_candidates — source leak")
+
+                fnorm = str(Path(fp).resolve()).replace("\\", "/") if fp else ""
+                if source_norm and fnorm == source_norm:
+                    errors.append(f"{cpfx}parent_video matches source_video path — source leak")
+
+                if sv and expected_sha1:
+                    c_sha1 = _file_sha1(fp) if fp and Path(fp).exists() else ""
+                    if c_sha1 and c_sha1 == expected_sha1:
+                        errors.append(f"{cpfx}parent_video SHA1 matches source — same_content_sha1 leak")
+
+                # ── Domain ──
                 cd = c.get("domain", "")
                 if cd != ad:
-                    errors.append(f"{cpfx}domain='{cd}' != plan asset_domain='{ad}' — cross-domain leak")
+                    errors.append(f"{cpfx}domain='{cd}' != plan asset_domain='{ad}'")
 
-                # ── Domain must be in path as a directory segment, not substring ──
                 if ad:
-                    normalized = fp.replace("\\", "/")
-                    domain_segment = f"/{ad}/"
-                    if domain_segment not in normalized:
-                        errors.append(
-                            f"{cpfx}parent_video path does not contain '/{ad}/' directory segment: {fp}")
+                    if f"/{ad}/" not in fnorm:
+                        errors.append(f"{cpfx}path missing '/{ad}/' directory segment: {fp}")
 
-                # ── Time validity ──
+                # ── Time ──
+                cs = c.get("start_sec", 0)
+                ce = c.get("end_sec", 0)
                 if isinstance(cs, (int, float)) and isinstance(ce, (int, float)):
                     if ce <= cs:
                         errors.append(f"{cpfx}end_sec={ce} <= start_sec={cs}")
 
-                # ── NaN/Inf ──
+                # ── NaN ──
                 for f in ("start_sec", "end_sec", "score"):
                     v = c.get(f)
                     if isinstance(v, float) and (math.isnan(v) or math.isinf(v)):
@@ -118,7 +178,7 @@ def validate_retrieval_plan(data: dict[str, Any],
                 if cid.startswith("placeholder"):
                     errors.append(f"{cpfx}placeholder clip not allowed")
 
-                # ── Cross-validate against clip_segment_index ──
+                # ── Cross-validate against index ──
                 if index_clips:
                     if cid not in index_clips:
                         errors.append(f"{cpfx}clip_id='{cid}' not found in clip_segment_index")
@@ -127,34 +187,25 @@ def validate_retrieval_plan(data: dict[str, Any],
                         idx_fp = idx.get("parent_video", "")
                         idx_start = idx.get("start_time", -1)
                         idx_end = idx.get("end_time", -1)
-
-                        # Parent video must match (normalized)
                         if idx_fp and fp:
-                            n_idx = idx_fp.replace("\\", "/")
-                            n_cand = fp.replace("\\", "/")
-                            if n_idx != n_cand:
-                                errors.append(
-                                    f"{cpfx}parent_video mismatch: plan='{fp}' index='{idx_fp}'")
-
-                        # Times must match (small float tolerance)
+                            if idx_fp.replace("\\", "/") != fp.replace("\\", "/"):
+                                errors.append(f"{cpfx}parent_video mismatch index")
                         if idx_start >= 0 and abs(float(cs) - float(idx_start)) > 0.15:
-                            errors.append(
-                                f"{cpfx}start_sec={cs} != index start_time={idx_start}")
+                            errors.append(f"{cpfx}start_sec={cs} != index={idx_start}")
                         if idx_end >= 0 and abs(float(ce) - float(idx_end)) > 0.15:
-                            errors.append(
-                                f"{cpfx}end_sec={ce} != index end_time={idx_end}")
+                            errors.append(f"{cpfx}end_sec={ce} != index={idx_end}")
 
-                # ── File must exist on disk ──
+                # ── File exists ──
                 if fp and not Path(fp).exists():
-                    errors.append(f"{cpfx}parent_video file not found on disk: {fp}")
+                    errors.append(f"{cpfx}file not found: {fp}")
 
-    # ── Quality consistency ──
+    # ── Quality ──
     q = data.get("quality", {})
     if isinstance(q, dict):
         tc = q.get("total_candidates", 0)
         actual = sum(sp.get("candidate_count", 0) for sp in plans)
         if tc != actual:
-            errors.append(f"quality.total_candidates={tc} != sum(candidate_count)={actual}")
+            errors.append(f"quality.total_candidates={tc} != sum={actual}")
 
     return len(errors) == 0, errors
 

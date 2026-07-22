@@ -1,11 +1,8 @@
 """
-Phase 2.4.3A: Retrieval Dry-Run Planner.
+Phase 2.4.3A.3: Retrieval Dry-Run Planner with Source Exclusion.
 
-Reads a blueprint-aware storyboard and searches the CLIP index for candidate
-clips per shot — WITHOUT writing asset_path back. Outputs a RetrievalPlan JSON.
-
-Uses existing search_clips_batch / search_clips_metadata from clip_analyzer.
-Single CLIP model load for all queries.
+Excludes candidates that match the source/reference video by path or SHA1.
+Uses a per-run file-hash cache to avoid redundant I/O.
 """
 
 from __future__ import annotations
@@ -19,6 +16,36 @@ from loguru import logger
 
 
 SCHEMA_VERSION = "2.4.3a"
+EXCLUSION_POLICY_VERSION = "source_exclusion_v1"
+
+
+def _sha1_cache() -> dict[str, str]:
+    """Module-level hash cache: normalized path → SHA1."""
+    if not hasattr(_sha1_cache, "_cache"):
+        _sha1_cache._cache: dict[str, str] = {}  # type: ignore
+    return _sha1_cache._cache  # type: ignore
+
+
+def _file_sha1(path: str) -> str:
+    """Compute SHA1 of a file (cached per normalized path)."""
+    cache = _sha1_cache()
+    norm = str(Path(path).resolve()).replace("\\", "/")
+    if norm in cache:
+        return cache[norm]
+    try:
+        h = hashlib.sha1()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                h.update(chunk)
+        cache[norm] = h.hexdigest()
+    except Exception as e:
+        logger.error(f"SHA1 failed for {path}: {e}")
+        cache[norm] = ""
+    return cache[norm]
+
+
+def _norm_path(p: str) -> str:
+    return str(Path(p).resolve()).replace("\\", "/")
 
 
 def plan_retrieval(
@@ -26,16 +53,6 @@ def plan_retrieval(
     top_k: int = 5,
     output_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Run retrieval dry-run for a storyboard without modifying it.
-
-    Args:
-        storyboard_path: Path to storyboard JSON.
-        top_k: Max candidates per shot.
-        output_path: Optional path to save plan JSON.
-
-    Returns:
-        RetrievalPlan dict.
-    """
     storyboard_path = Path(storyboard_path)
     sb = json.loads(storyboard_path.read_text(encoding="utf-8"))
     warnings: list[str] = []
@@ -45,12 +62,18 @@ def plan_retrieval(
     sb_id = sb.get("adapter_id", sb.get("mapping_id", storyboard_path.stem))
 
     if not asset_domain:
-        raise RuntimeError("BLOCKED: storyboard has empty asset_domain — cannot determine clip domain")
-
+        raise RuntimeError("BLOCKED: storyboard has empty asset_domain")
     if not shots:
         raise RuntimeError("BLOCKED: storyboard has no shots")
 
-    # Build queries from shots
+    # ── Source video SHA1 ──
+    source_video = sb.get("source_video") or None
+    source_sha1 = _file_sha1(source_video) if source_video and Path(source_video).exists() else ""
+    if source_video and not source_sha1:
+        warnings.append(f"source_exclusion: could not compute SHA1 for {source_video}")
+
+    # ── Build queries ──
+    retrieval_pool_size = max(top_k * 3, top_k + 10)
     batch_queries = []
     for shot in shots:
         sid = shot.get("shot_id", 0)
@@ -59,21 +82,18 @@ def plan_retrieval(
         forbid = shot.get("forbidden_tags", [])
         batch_queries.append((sid, vq, req, forbid))
 
-    # Run CLIP batch search (single model load)
+    # ── Search (request larger pool to compensate for exclusions) ──
     from src.assets.clip_analyzer import (
         search_clips_metadata,
         get_model_load_count,
     )
 
-    logger.info(f"Retrieval dry-run: {len(batch_queries)} shots, domain={asset_domain}, top_k={top_k}")
+    logger.info(f"Retrieval dry-run: {len(batch_queries)} shots, domain={asset_domain}, "
+                f"top_k={top_k}, pool={retrieval_pool_size}")
 
-    # Phase 2.4.3A: Use metadata search by default (safe, no CLIP model needed).
-    # CLIP batch is attempted first; on machines where CLIP load fails
-    # (OSError 1455 / segfault), metadata fallback handles everything.
-    logger.info("Search backend: METADATA_FALLBACK (metadata-only retrieval)")
     results, stats = search_clips_metadata(
         batch_queries,
-        top_k=top_k,
+        top_k=retrieval_pool_size,
         domain=asset_domain,
         prefer_tags="",
         exclude_tags="",
@@ -81,13 +101,32 @@ def plan_retrieval(
         hard_subtitle_policy="keep",
     )
     backend = "METADATA_FALLBACK"
-
     if stats.get("error"):
         warnings.append(f"retrieval backend error: {stats['error']}")
-
     model_loads = get_model_load_count()
 
-    # Build shot_plans
+    # ── Source exclusion ──
+    source_norm = _norm_path(source_video) if source_video else ""
+    excluded: list[dict] = []
+    excluded_exact = 0
+    excluded_sha1 = 0
+    excluded_lineage = 0
+
+    def _is_source_leak(fp: str) -> tuple[bool, str]:
+        """Check if a candidate file is the source video or an identical copy."""
+        fnorm = _norm_path(fp) if fp else ""
+        if source_norm and fnorm == source_norm:
+            return True, "exact_path"
+        if source_sha1:
+            try:
+                c_sha1 = _file_sha1(fp)
+                if c_sha1 and c_sha1 == source_sha1:
+                    return True, "same_content_sha1"
+            except Exception:
+                pass
+        return False, ""
+
+    # ── Build shot_plans with exclusion ──
     shot_plans = []
     total_candidates = 0
     for shot in shots:
@@ -101,6 +140,20 @@ def plan_retrieval(
             fp = c.get("file_path") or c.get("parent_video") or ""
             if not fp:
                 continue
+
+            is_leak, reason = _is_source_leak(fp)
+            if is_leak:
+                excluded.append({
+                    "clip_id": c.get("clip_id", ""),
+                    "parent_video": fp,
+                    "reason": reason,
+                })
+                if reason == "exact_path":
+                    excluded_exact += 1
+                elif reason == "same_content_sha1":
+                    excluded_sha1 += 1
+                continue
+
             cs = c.get("start_time", 0) or 0
             ce = c.get("end_time", 0) or 0
             dur = round(ce - cs, 2) if ce > cs else 0
@@ -119,9 +172,12 @@ def plan_retrieval(
                 ],
             })
 
+        # Trim to top_k
+        candidates = candidates[:top_k]
         total_candidates += len(candidates)
+
         if not candidates:
-            warnings.append(f"shot#{sid}: no candidates found for domain={asset_domain}")
+            warnings.append(f"shot#{sid}: no candidates found (after source exclusion)")
 
         shot_plans.append({
             "shot_id": sid,
@@ -132,11 +188,15 @@ def plan_retrieval(
             "candidates": candidates,
         })
 
-    # Quality
+    if excluded:
+        warnings.append(f"source_exclusion: {len(excluded)} candidates excluded "
+                       f"(exact_path={excluded_exact}, same_sha1={excluded_sha1})")
+
+    # ── Quality ──
     shots_with_candidates = sum(1 for sp in shot_plans if sp["candidate_count"] > 0)
     empty_shots = len(shot_plans) - shots_with_candidates
 
-    # ── Provenance: determine if this is a real chain or test fixture ──
+    # ── Provenance ──
     is_blueprint_aware = sb.get("blueprint_aware", False)
     has_bp_id = bool(sb.get("source_blueprint_id"))
     has_map_id = bool(sb.get("mapping_id"))
@@ -157,17 +217,36 @@ def plan_retrieval(
         "storyboard_id": sb_id,
         "source_blueprint_id": sb.get("source_blueprint_id") or None,
         "mapping_id": sb.get("mapping_id") or None,
-        "report_path": None,
-        "source_video": None,
+        "report_path": sb.get("source_report_path") or None,
+        "source_video": source_video,
     }
 
-    # Deterministic plan_id — includes provenance
+    source_exclusion = {
+        "enabled": True,
+        "policy_version": EXCLUSION_POLICY_VERSION,
+        "source_video": source_video,
+        "source_sha1": source_sha1,
+        "requested_top_k": top_k,
+        "retrieval_pool_size": retrieval_pool_size,
+        "excluded_candidate_count": len(excluded),
+        "excluded_by_reason": {
+            "exact_path": excluded_exact,
+            "same_content_sha1": excluded_sha1,
+            "explicit_lineage": excluded_lineage,
+        },
+        "excluded_candidates": excluded,
+    }
+
+    # ── Deterministic plan_id ──
     canonical = json.dumps({
         "schema": SCHEMA_VERSION,
+        "exclusion_policy": EXCLUSION_POLICY_VERSION,
         "storyboard_id": sb_id,
         "asset_domain": asset_domain,
         "top_k": top_k,
+        "retrieval_pool_size": retrieval_pool_size,
         "source_type": source_type,
+        "source_sha1": source_sha1,
     }, sort_keys=True, separators=(",", ":"))
     plan_id = "rp_" + hashlib.sha1(canonical.encode()).hexdigest()[:12]
 
@@ -180,6 +259,7 @@ def plan_retrieval(
         "model_loads": model_loads,
         "top_k": top_k,
         "provenance": provenance,
+        "source_exclusion": source_exclusion,
         "shot_plans": shot_plans,
         "warnings": warnings,
         "quality": {
@@ -192,9 +272,8 @@ def plan_retrieval(
     }
 
     logger.info(
-        f"Retrieval plan: {plan_id} "
-        f"(candidates={total_candidates}, backend={backend}, "
-        f"model_loads={model_loads}, warnings={len(warnings)})"
+        f"Retrieval plan: {plan_id} (candidates={total_candidates}, "
+        f"excluded={len(excluded)}, backend={backend})"
     )
 
     if output_path:

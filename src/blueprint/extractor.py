@@ -115,6 +115,11 @@ def extract_blueprint(report_path: str | Path) -> ReferenceBlueprint:
     meta = report.get("meta", {})
     bp.source = _extract_source(meta, str(report_path.resolve()), warnings)
 
+    # ── Domain assignment (from report) ──────────────────────
+    da = report.get("domain_assignment", {})
+    if isinstance(da, dict) and da.get("domain"):
+        bp.domain_assignment = dict(da)
+
     # ── Global structure ────────────────────────────────────
     bp.global_structure = _extract_global_structure(report, warnings)
 
@@ -177,17 +182,27 @@ def _extract_global_structure(report: dict, warnings: list[str]) -> GlobalStruct
     # Platform → best platform
     best_platform = platform.get("best_platform", "unknown")
 
-    # Domain: derive from viral_formula content keywords
+    # Domain: priority order —
+    #   1. report.domain_assignment.domain (user_declared or rule_inferred)
+    #   2. report.content_domain (legacy)
+    #   3. viral_formula keyword heuristic
+    #   4. "unknown"
     domain = "unknown"
-    vf_text = str(viral_formula).lower()
-    if any(kw in vf_text for kw in ["product", "产品", "展示"]):
-        domain = "product_showcase"
-    elif any(kw in vf_text for kw in ["scenery", "风景", "travel", "旅游"]):
-        domain = "travel_scenery"
-    elif any(kw in vf_text for kw in ["drama", "短剧", "剧情"]):
-        domain = "short_drama"
-    elif any(kw in vf_text for kw in ["fitness", "健身", "workout"]):
-        domain = "fitness"
+    da = report.get("domain_assignment", {})
+    if isinstance(da, dict) and da.get("domain"):
+        domain = da["domain"]
+    elif report.get("content_domain"):
+        domain = report["content_domain"]
+    else:
+        vf_text = str(viral_formula).lower()
+        if any(kw in vf_text for kw in ["product", "产品", "展示"]):
+            domain = "product_showcase"
+        elif any(kw in vf_text for kw in ["scenery", "风景", "travel", "旅游"]):
+            domain = "travel_scenery"
+        elif any(kw in vf_text for kw in ["drama", "短剧", "剧情"]):
+            domain = "short_drama"
+        elif any(kw in vf_text for kw in ["fitness", "健身", "workout"]):
+            domain = "fitness"
 
     # Editing pace
     tempo_variance = editing.get("tempo_variance", 0)

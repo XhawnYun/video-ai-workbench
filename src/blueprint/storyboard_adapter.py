@@ -340,6 +340,8 @@ def adapt_to_storyboard(
         "blueprint_schema_version": bp.get("schema_version", ""),
         "mapping_schema_version": mapping.get("schema_version", ""),
         "blueprint_aware": True,
+        "source_report_path": bp.get("source", {}).get("report_path", None),
+        "source_video": bp.get("source", {}).get("source_video", None),
         "mapping_policy": policy,
         "generation_warnings": warnings,
         "storyboard": shots,

@@ -210,10 +210,11 @@ class ReferenceBlueprint:
     audio_blueprint: AudioBlueprint = field(default_factory=AudioBlueprint)
     subtitle_blueprint: SubtitleBlueprint = field(default_factory=SubtitleBlueprint)
     quality: QualityMetrics = field(default_factory=QualityMetrics)
+    domain_assignment: dict[str, Any] | None = None
     extraction_warnings: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "schema_version": self.schema_version,
             "blueprint_id": self.blueprint_id,
             "source": self.source.to_dict(),
@@ -225,6 +226,9 @@ class ReferenceBlueprint:
             "quality": self.quality.to_dict(),
             "extraction_warnings": self.extraction_warnings,
         }
+        if self.domain_assignment:
+            d["domain_assignment"] = self.domain_assignment
+        return d
 
     def save_json(self, path: str | Path) -> None:
         """Write blueprint to JSON file."""

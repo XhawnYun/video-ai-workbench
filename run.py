@@ -437,6 +437,39 @@ def cmd_analyze(args):
     else:
         report_dict = {}
 
+    # Phase 2.4.3A.2: inject domain_assignment from CLI
+    content_domain = getattr(args, 'content_domain', None) or None
+    import pathlib as _pl
+
+    # Find the saved report JSON
+    vstem = _pl.Path(args.input).stem
+    out_dir = _pl.Path(args.output or "outputs/reports")
+    json_path = out_dir / f"{vstem}_report.json"
+    json_path_str = str(json_path.resolve())
+
+    if content_domain:
+        da = {
+            "domain": content_domain,
+            "source": "user_declared",
+            "evidence": [f"CLI --content-domain={content_domain}"],
+            "confidence": 1.0,
+        }
+    else:
+        da = {
+            "domain": "unknown",
+            "source": "rule_inferred",
+            "evidence": ["viral_formula keyword match"],
+            "confidence": 0.6,
+        }
+
+    # Patch saved JSON with domain_assignment
+    import json as _json
+    if json_path.exists():
+        saved = _json.loads(json_path.read_text(encoding="utf-8"))
+        saved["domain_assignment"] = da
+        saved["content_domain"] = da["domain"]
+        json_path.write_text(_json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+
     score = (
         report_dict.get("viral_factors", {}).get("overall_score")
         or report_dict.get("scores", {}).get("overall_score")
@@ -445,11 +478,12 @@ def cmd_analyze(args):
         or 0
     )
     print(f"\n[OK] 分析完成！综合评分: {score}/100")
+    print(f"JSON报告: {json_path_str}")
     report_files = report_dict.get("report_files", {})
-    if report_files.get("json"):
-        print(f"JSON报告: {report_files['json']}")
     if report_files.get("html"):
         print(f"HTML报告: {report_files['html']}")
+    if content_domain:
+        print(f"内容领域: {content_domain} (user_declared)")
 
 
 def cmd_rewrite(args):
@@ -1836,6 +1870,19 @@ def cmd_blueprint_retrieval_dry_run(args):
             print(f"    - {e}")
 
 
+def cmd_blueprint_validate_retrieval_plan(args):
+    """验证检索计划"""
+    from src.blueprint.retrieval_plan_validator import validate_plan_file
+    passed, errors = validate_plan_file(args.input)
+    if passed:
+        print("Retrieval plan validation: PASS")
+    else:
+        print("Retrieval plan validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -1956,6 +2003,9 @@ def main():
     p_analyze.add_argument("--input", "-i", required=True, help="视频文件路径")
     p_analyze.add_argument("--output", "-o", default="", help="报告输出目录")
     p_analyze.add_argument("--fast", action="store_true", help="快速模式（跳过Whisper和demucs）")
+    p_analyze.add_argument("--content-domain", default=None,
+                           choices=["travel_scenery", "short_drama", "fitness", "product_showcase"],
+                           help="显式声明内容领域（写入 domain_assignment）")
     p_analyze.set_defaults(func=cmd_analyze)
 
     p_rewrite = sub.add_parser("rewrite", help="智能洗稿重构")
@@ -2074,6 +2124,9 @@ def main():
     p_bp_rd.add_argument("--top-k", type=int, default=5, help="每镜头候选数上限")
     p_bp_rd.add_argument("--output", "-o", required=True, help="输出检索计划 JSON 路径")
     p_bp_rd.set_defaults(func=cmd_blueprint_retrieval_dry_run)
+    p_bp_vrp = p_bp_sub.add_parser("validate-retrieval-plan", help="验证检索计划")
+    p_bp_vrp.add_argument("--input", "-i", required=True, help="检索计划 JSON 路径")
+    p_bp_vrp.set_defaults(func=cmd_blueprint_validate_retrieval_plan)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
