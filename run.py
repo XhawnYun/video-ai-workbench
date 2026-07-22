@@ -1803,6 +1803,39 @@ def cmd_blueprint_validate_storyboard(args):
         sys.exit(1)
 
 
+def cmd_blueprint_retrieval_dry_run(args):
+    """检索预演 — 不写回素材路径"""
+    from src.blueprint.retrieval_planner import plan_retrieval
+    from src.blueprint.retrieval_plan_validator import validate_retrieval_plan
+
+    plan = plan_retrieval(
+        storyboard_path=args.storyboard,
+        top_k=args.top_k,
+        output_path=args.output,
+    )
+    q = plan["quality"]
+    print(f"[OK] Retrieval plan saved: {args.output}")
+    print(f"  Plan ID:      {plan['plan_id']}")
+    print(f"  Backend:      {plan['retrieval_backend']}")
+    print(f"  Model loads:  {plan['model_loads']}")
+    print(f"  Total shots:  {q['total_shots']}")
+    print(f"  With candidates: {q['shots_with_candidates']}")
+    print(f"  Empty shots:  {q['empty_shots']}")
+    print(f"  Total candidates: {q['total_candidates']}")
+    print(f"  Avg/shot:     {q['avg_candidates_per_shot']}")
+    for w in plan.get("warnings", []):
+        print(f"  [WARN] {w}")
+
+    # Validate
+    passed, errors = validate_retrieval_plan(plan)
+    if passed:
+        print(f"  Plan validation: PASS")
+    else:
+        print(f"  Plan validation: FAIL")
+        for e in errors[:5]:
+            print(f"    - {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -2036,6 +2069,11 @@ def main():
     p_bp_vsb.add_argument("--mapping", "-m", default=None, help="映射蓝图 JSON（可选交叉验证）")
     p_bp_vsb.add_argument("--blueprint", "-b", default=None, help="参考蓝图 JSON（可选交叉验证）")
     p_bp_vsb.set_defaults(func=cmd_blueprint_validate_storyboard)
+    p_bp_rd = p_bp_sub.add_parser("retrieval-dry-run", help="检索预演（不写回素材路径）")
+    p_bp_rd.add_argument("--storyboard", "-s", required=True, help="分镜表 JSON 路径")
+    p_bp_rd.add_argument("--top-k", type=int, default=5, help="每镜头候选数上限")
+    p_bp_rd.add_argument("--output", "-o", required=True, help="输出检索计划 JSON 路径")
+    p_bp_rd.set_defaults(func=cmd_blueprint_retrieval_dry_run)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
