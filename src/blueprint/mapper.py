@@ -436,8 +436,24 @@ def map_script_to_blueprint(
         total_script_chars=total_chars,
     )
 
+    # ── Determine cps source label ──
+    if chars_per_second is not None:
+        cps_source_label = "cli_override"
+    elif bp.get("subtitle_blueprint", {}).get("chars_per_second"):
+        cps_source_label = "blueprint"
+    else:
+        cps_source_label = "default"
+
+    ALGORITHM_VERSION = "2.4.1.1"
+
     # ── Build result ──
-    mapping_id = MappedBlueprint.generate_mapping_id(bp_id, script_text_concat)
+    mapping_id = MappedBlueprint.generate_mapping_id(
+        blueprint_id=bp_id,
+        script_text=script_text_concat,
+        chars_per_second=cps,
+        duration_tolerance_sec=0.2,
+        algorithm_version=ALGORITHM_VERSION,
+    )
 
     result = MappedBlueprint(
         mapping_id=mapping_id,
@@ -452,6 +468,8 @@ def map_script_to_blueprint(
             target_duration_sec=total_dur,
             slot_count=len(slots_raw),
             chars_per_second=cps,
+            chars_per_second_source=cps_source_label,
+            mapper_algorithm_version=ALGORITHM_VERSION,
             source_evidence=[cps_source],
         ),
         script_units=units,

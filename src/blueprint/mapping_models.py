@@ -111,6 +111,8 @@ class MappingPolicy:
     target_duration_sec: float = 0.0
     slot_count: int = 0
     chars_per_second: float = 3.8
+    chars_per_second_source: str = "default"
+    mapper_algorithm_version: str = "2.4.1.1"
     duration_tolerance_sec: float = 0.2
     source_evidence: list[str] = field(default_factory=list)
 
@@ -120,6 +122,8 @@ class MappingPolicy:
             "target_duration_sec": self.target_duration_sec,
             "slot_count": self.slot_count,
             "chars_per_second": self.chars_per_second,
+            "chars_per_second_source": self.chars_per_second_source,
+            "mapper_algorithm_version": self.mapper_algorithm_version,
             "duration_tolerance_sec": self.duration_tolerance_sec,
             "source_evidence": self.source_evidence,
         }
@@ -183,6 +187,28 @@ class MappedBlueprint:
         )
 
     @staticmethod
-    def generate_mapping_id(blueprint_id: str, script_text: str) -> str:
-        h = hashlib.sha1(f"{blueprint_id}|{script_text}".encode()).hexdigest()[:12]
+    def generate_mapping_id(blueprint_id: str, script_text: str,
+                            chars_per_second: float = 3.8,
+                            duration_tolerance_sec: float = 0.2,
+                            algorithm_version: str = "2.4.1.1") -> str:
+        """Deterministic mapping ID from canonical payload of all result-affecting inputs.
+
+        Uses sort_keys for deterministic JSON serialization. Any change to blueprint,
+        script, effective cps, tolerance, or algorithm version produces a different ID.
+        Does NOT include: output path, timestamp, random, OS info.
+        """
+        import hashlib, json
+        payload = {
+            "algorithm_version": algorithm_version,
+            "capacity_fail_ratio": 1.15,
+            "capacity_warn_ratio": 1.0,
+            "chars_per_second": chars_per_second,
+            "duration_tolerance_sec": duration_tolerance_sec,
+            "normalized_script": script_text,
+            "schema_version": "2.4.1",
+            "source_blueprint_id": blueprint_id,
+            "split_policy_version": "zh_punctuation_v1",
+        }
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        h = hashlib.sha1(canonical.encode()).hexdigest()[:12]
         return f"map_{h}"
