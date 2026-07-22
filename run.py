@@ -1767,6 +1767,42 @@ def cmd_blueprint_inspect_mapping(args):
             print(f"  - {e}")
 
 
+def cmd_blueprint_to_storyboard(args):
+    """映射蓝图 → 分镜表"""
+    from src.blueprint.storyboard_adapter import adapt_to_storyboard, save_storyboard
+
+    try:
+        sb = adapt_to_storyboard(args.mapping, args.blueprint)
+    except RuntimeError as e:
+        print(f"[BLOCKED] {e}")
+        sys.exit(1)
+
+    path = save_storyboard(sb, args.output)
+    silence = sum(1 for s in sb["storyboard"] if s.get("is_silent_slot"))
+    print(f"[OK] Storyboard saved: {path}")
+    print(f"  Adapter ID:  {sb['adapter_id']}")
+    print(f"  Shots:       {sb['shot_count']}")
+    print(f"  Silent slots:{silence}")
+    print(f"  Domain:      {sb['asset_domain'] or '(generic)'}")
+    print(f"  Duration:    {sb['duration_total_sec']:.1f}s")
+    for w in sb.get("generation_warnings", []):
+        print(f"  [WARN] {w}")
+
+
+def cmd_blueprint_validate_storyboard(args):
+    """验证适配器生成的分镜表"""
+    from src.blueprint.storyboard_adapter_validator import validate_adapter_file
+
+    passed, errors = validate_adapter_file(args.input, args.mapping, args.blueprint)
+    if passed:
+        print("Storyboard adapter validation: PASS")
+    else:
+        print("Storyboard adapter validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -1990,6 +2026,16 @@ def main():
     p_bp_imap = p_bp_sub.add_parser("inspect-mapping", help="查看映射蓝图概要")
     p_bp_imap.add_argument("--input", "-i", required=True, help="映射蓝图 JSON 路径")
     p_bp_imap.set_defaults(func=cmd_blueprint_inspect_mapping)
+    p_bp_ts = p_bp_sub.add_parser("to-storyboard", help="映射蓝图 → 分镜表")
+    p_bp_ts.add_argument("--mapping", "-m", required=True, help="映射蓝图 JSON 路径")
+    p_bp_ts.add_argument("--blueprint", "-b", required=True, help="参考蓝图 JSON 路径")
+    p_bp_ts.add_argument("--output", "-o", required=True, help="输出分镜表 JSON 路径")
+    p_bp_ts.set_defaults(func=cmd_blueprint_to_storyboard)
+    p_bp_vsb = p_bp_sub.add_parser("validate-storyboard-adapter", help="验证适配器生成的分镜表")
+    p_bp_vsb.add_argument("--input", "-i", required=True, help="分镜表 JSON 路径")
+    p_bp_vsb.add_argument("--mapping", "-m", default=None, help="映射蓝图 JSON（可选交叉验证）")
+    p_bp_vsb.add_argument("--blueprint", "-b", default=None, help="参考蓝图 JSON（可选交叉验证）")
+    p_bp_vsb.set_defaults(func=cmd_blueprint_validate_storyboard)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
