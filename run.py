@@ -1593,6 +1593,109 @@ def cmd_health(args):
     print("=" * 55)
 
 
+# ═══════════════════════════════════════════════════════════════
+# Phase 2.4.0: Blueprint commands
+# ═══════════════════════════════════════════════════════════════
+
+def cmd_blueprint_extract(args):
+    """从 analysis report 提取参考蓝图"""
+    from src.blueprint.extractor import extract_blueprint
+
+    bp = extract_blueprint(args.report)
+    bp.save_json(args.output)
+    print(f"[OK] Blueprint extracted: {args.output}")
+    print(f"  ID:       {bp.blueprint_id}")
+    print(f"  Beats:    {len(bp.story_beats)}")
+    print(f"  Slots:    {len(bp.timeline_slots)}")
+    print(f"  Warnings: {len(bp.extraction_warnings)}")
+    for w in bp.extraction_warnings:
+        print(f"    - {w}")
+
+
+def cmd_blueprint_validate(args):
+    """验证蓝图 JSON"""
+    from src.blueprint.validator import validate_blueprint_file
+
+    passed, errors = validate_blueprint_file(args.input)
+    if passed:
+        print("Blueprint validation: PASS")
+    else:
+        print("Blueprint validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
+def cmd_blueprint_inspect(args):
+    """查看蓝图概要"""
+    import json
+
+    p = Path(args.input)
+    if not p.exists():
+        print(f"[ERROR] Blueprint not found: {p}")
+        sys.exit(1)
+    data = json.loads(p.read_text(encoding="utf-8"))
+
+    bp_id = data.get("blueprint_id", "?")
+    source = data.get("source", {})
+    gs = data.get("global_structure", {})
+    beats = data.get("story_beats", [])
+    slots = data.get("timeline_slots", [])
+    warnings = data.get("extraction_warnings", [])
+    audio = data.get("audio_blueprint", {})
+    sub = data.get("subtitle_blueprint", {})
+    quality = data.get("quality", {})
+
+    # Count known vs unknown fields
+    total_fields = 0
+    known_fields = 0
+
+    def _count(obj, prefix=""):
+        nonlocal total_fields, known_fields
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in ("source_evidence", "extraction_warnings"):
+                    continue
+                total_fields += 1
+                if v is not None and v != "" and v != "unknown" and v != []:
+                    known_fields += 1
+                if isinstance(v, (dict, list)):
+                    _count(v, f"{prefix}{k}.")
+        elif isinstance(obj, list):
+            for item in obj:
+                if isinstance(item, dict):
+                    _count(item, prefix)
+
+    _count(data)
+    known_ratio = known_fields / max(total_fields, 1)
+
+    # Slot durations
+    slot_durs = [s.get("duration_sec", 0) for s in slots if isinstance(s.get("duration_sec"), (int, float))]
+    avg_slot = sum(slot_durs) / max(len(slot_durs), 1)
+
+    print(f"Blueprint ID:       {bp_id}")
+    print(f"Source duration:    {source.get('duration_sec', '?')}s")
+    print(f"Domain:             {gs.get('content_domain', '?')}")
+    print(f"Hook type:          {gs.get('hook_type', '?')}")
+    print(f"Story beat count:   {len(beats)}")
+    print(f"Timeline slot count:{len(slots)}")
+    print(f"Average slot dur:   {avg_slot:.2f}s")
+    print(f"Known/unknown:      {known_fields}/{total_fields} ({known_ratio:.0%})")
+    print(f"Warnings:           {len(warnings)}")
+    for w in warnings[:10]:
+        print(f"  - {w}")
+    if len(warnings) > 10:
+        print(f"  ... and {len(warnings) - 10} more")
+
+    # Validation
+    from src.blueprint.validator import validate_blueprint
+    passed, errors = validate_blueprint(data)
+    print(f"Validation result:  {'PASS' if passed else 'FAIL'}")
+    if errors:
+        for e in errors[:5]:
+            print(f"  - {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -1790,6 +1893,19 @@ def main():
     p_sb_lint = p_sb_sub.add_parser("lint", help="检查分镜表质量")
     p_sb_lint.add_argument("--storyboard", "-s", required=True, help="分镜表JSON路径")
     p_sb_lint.set_defaults(func=cmd_storyboard_lint)
+
+    p_bp = sub.add_parser("blueprint", help="爆款视频蓝图")
+    p_bp_sub = p_bp.add_subparsers(dest="action")
+    p_bp_extract = p_bp_sub.add_parser("extract", help="从 analysis report 提取参考蓝图")
+    p_bp_extract.add_argument("--report", "-r", required=True, help="分析报告 JSON 路径")
+    p_bp_extract.add_argument("--output", "-o", required=True, help="输出蓝图 JSON 路径")
+    p_bp_extract.set_defaults(func=cmd_blueprint_extract)
+    p_bp_validate = p_bp_sub.add_parser("validate", help="验证蓝图 JSON")
+    p_bp_validate.add_argument("--input", "-i", required=True, help="蓝图 JSON 路径")
+    p_bp_validate.set_defaults(func=cmd_blueprint_validate)
+    p_bp_inspect = p_bp_sub.add_parser("inspect", help="查看蓝图概要")
+    p_bp_inspect.add_argument("--input", "-i", required=True, help="蓝图 JSON 路径")
+    p_bp_inspect.set_defaults(func=cmd_blueprint_inspect)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
