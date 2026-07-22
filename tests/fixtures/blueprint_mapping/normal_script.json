@@ -1,0 +1,16 @@
+{
+  "title": "云海日出与千年古镇",
+  "segments": [
+    {"text": "清晨云海翻涌在群山之间。", "role": "hook", "emotion": "curiosity"},
+    {"text": "金色阳光穿透薄雾。", "role": "setup", "emotion": "peaceful"},
+    {"text": "青石板路通向山腰古寺。", "role": "development", "emotion": "peaceful"},
+    {"text": "僧人的钟声回荡山谷。", "role": "development", "emotion": "peaceful"},
+    {"text": "俯瞰古镇白墙黛瓦错落。", "role": "development", "emotion": "warm"},
+    {"text": "溪水从山涧奔流而下。", "role": "development", "emotion": "energetic"},
+    {"text": "古桥横跨两岸倒影摇曳。", "role": "development", "emotion": "peaceful"},
+    {"text": "夕阳西下云彩染成金色。", "role": "payoff", "emotion": "warm"},
+    {"text": "古镇灯火渐次亮起。", "role": "development", "emotion": "warm"},
+    {"text": "炊烟袅袅融入暮色。", "role": "development", "emotion": "peaceful"},
+    {"text": "这就是人间仙境。", "role": "cta", "emotion": "confidence"}
+  ]
+}

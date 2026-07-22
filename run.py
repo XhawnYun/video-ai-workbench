@@ -1696,6 +1696,77 @@ def cmd_blueprint_inspect(args):
             print(f"  - {e}")
 
 
+def cmd_blueprint_map_script(args):
+    """将脚本映射到蓝图时间轴"""
+    from src.blueprint.mapper import map_script_to_blueprint
+
+    mbp = map_script_to_blueprint(
+        blueprint_path=args.blueprint,
+        script_path=args.script,
+        chars_per_second=args.chars_per_second,
+    )
+    mbp.save_json(args.output)
+    print(f"[OK] Mapped blueprint saved: {args.output}")
+    print(f"  Mapping ID:       {mbp.mapping_id}")
+    print(f"  Script units:     {len(mbp.script_units)}")
+    print(f"  Mapped slots:     {len(mbp.mapped_slots)}")
+    print(f"  Unmapped units:   {len(mbp.unmapped_units)}")
+    print(f"  Empty narration:  {mbp.quality.empty_narration_slots}")
+    print(f"  Avg cap ratio:    {mbp.quality.avg_capacity_ratio:.3f}")
+    print(f"  Max cap ratio:    {mbp.quality.max_capacity_ratio:.3f}")
+    for w in mbp.mapping_warnings:
+        print(f"  [WARN] {w}")
+
+
+def cmd_blueprint_validate_mapping(args):
+    """验证映射蓝图"""
+    from src.blueprint.mapping_validator import validate_mapping_file
+
+    passed, errors = validate_mapping_file(args.input, args.blueprint)
+    if passed:
+        print("Mapping validation: PASS")
+    else:
+        print("Mapping validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
+def cmd_blueprint_inspect_mapping(args):
+    """查看映射蓝图概要"""
+    import json
+
+    p = Path(args.input)
+    if not p.exists():
+        print(f"[ERROR] Mapped blueprint not found: {p}")
+        sys.exit(1)
+    data = json.loads(p.read_text(encoding="utf-8"))
+
+    q = data.get("quality", {})
+    policy = data.get("mapping_policy", {})
+
+    print(f"Mapping ID:           {data.get('mapping_id', '?')}")
+    print(f"Source Blueprint ID:  {data.get('source_blueprint_id', '?')}")
+    print(f"Script unit count:    {len(data.get('script_units', []))}")
+    print(f"Mapped slot count:    {len(data.get('mapped_slots', []))}")
+    print(f"Slots with narration: {q.get('slots_with_narration', '?')}")
+    print(f"Empty narration slots:{q.get('empty_narration_slots', '?')}")
+    print(f"Average capacity ratio:{q.get('avg_capacity_ratio', 0):.3f}")
+    print(f"Maximum capacity ratio:{q.get('max_capacity_ratio', 0):.3f}")
+    print(f"Unmapped unit count:  {len(data.get('unmapped_units', []))}")
+    print(f"Warnings:             {len(data.get('mapping_warnings', []))}")
+    for w in data.get("mapping_warnings", [])[:10]:
+        print(f"  - {w}")
+
+    # Validation
+    from src.blueprint.mapping_validator import validate_mapping
+    passed, errors = validate_mapping(data)
+    print(f"Validation result:    {'PASS' if passed else 'FAIL'}")
+    if errors:
+        for e in errors[:5]:
+            print(f"  - {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -1906,6 +1977,19 @@ def main():
     p_bp_inspect = p_bp_sub.add_parser("inspect", help="查看蓝图概要")
     p_bp_inspect.add_argument("--input", "-i", required=True, help="蓝图 JSON 路径")
     p_bp_inspect.set_defaults(func=cmd_blueprint_inspect)
+    p_bp_map = p_bp_sub.add_parser("map-script", help="将脚本映射到蓝图时间轴")
+    p_bp_map.add_argument("--blueprint", "-b", required=True, help="参考蓝图 JSON 路径")
+    p_bp_map.add_argument("--script", "-s", required=True, help="脚本 JSON 或 TXT 路径")
+    p_bp_map.add_argument("--output", "-o", required=True, help="输出映射蓝图 JSON 路径")
+    p_bp_map.add_argument("--chars-per-second", type=float, default=None, help="语速覆盖")
+    p_bp_map.set_defaults(func=cmd_blueprint_map_script)
+    p_bp_vmap = p_bp_sub.add_parser("validate-mapping", help="验证映射蓝图")
+    p_bp_vmap.add_argument("--input", "-i", required=True, help="映射蓝图 JSON 路径")
+    p_bp_vmap.add_argument("--blueprint", "-b", default=None, help="参考蓝图（可选交叉验证）")
+    p_bp_vmap.set_defaults(func=cmd_blueprint_validate_mapping)
+    p_bp_imap = p_bp_sub.add_parser("inspect-mapping", help="查看映射蓝图概要")
+    p_bp_imap.add_argument("--input", "-i", required=True, help="映射蓝图 JSON 路径")
+    p_bp_imap.set_defaults(func=cmd_blueprint_inspect_mapping)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)

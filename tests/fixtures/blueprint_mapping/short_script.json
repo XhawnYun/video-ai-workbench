@@ -1,0 +1,9 @@
+{
+  "title": "山间小景",
+  "segments": [
+    {"text": "云海在晨光中翻涌。", "role": "hook", "emotion": "curiosity"},
+    {"text": "古桥横跨清澈的溪流。", "role": "development", "emotion": "peaceful"},
+    {"text": "微风拂过竹林。", "role": "development", "emotion": "peaceful"},
+    {"text": "这里的一切都很安静。", "role": "payoff", "emotion": "peaceful"}
+  ]
+}
