@@ -1883,6 +1883,42 @@ def cmd_blueprint_validate_retrieval_plan(args):
         sys.exit(1)
 
 
+def cmd_blueprint_bind_assets(args):
+    """绑定候选素材到分镜表"""
+    from src.blueprint.candidate_selector import bind_assets
+    try:
+        result = bind_assets(
+            storyboard_path=args.storyboard,
+            retrieval_plan_path=args.retrieval_plan,
+            strict=args.strict,
+            output_path=args.output,
+        )
+    except RuntimeError as e:
+        print(f"[BLOCKED] {e}")
+        sys.exit(1)
+    s = result["binding_summary"]
+    print(f"[OK] Bound storyboard saved: {args.output}")
+    print(f"  Binding ID:    {result['binding_id']}")
+    print(f"  Bound shots:   {s['bound_shots']}/{s['total_shots']}")
+    print(f"  Unique parents:{s['unique_parents']}")
+    print(f"  Unique segments:{s['unique_segments']}")
+    for w in result.get("binding_warnings", []):
+        print(f"  [WARN] {w}")
+
+
+def cmd_blueprint_validate_bound_storyboard(args):
+    """验证绑定分镜表"""
+    from src.blueprint.bound_storyboard_validator import validate_bound_file
+    passed, errors = validate_bound_file(args.input, args.storyboard, args.retrieval_plan)
+    if passed:
+        print("Bound storyboard validation: PASS")
+    else:
+        print("Bound storyboard validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -2127,6 +2163,17 @@ def main():
     p_bp_vrp = p_bp_sub.add_parser("validate-retrieval-plan", help="验证检索计划")
     p_bp_vrp.add_argument("--input", "-i", required=True, help="检索计划 JSON 路径")
     p_bp_vrp.set_defaults(func=cmd_blueprint_validate_retrieval_plan)
+    p_bp_ba = p_bp_sub.add_parser("bind-assets", help="绑定候选素材到分镜表")
+    p_bp_ba.add_argument("--storyboard", "-s", required=True, help="蓝图分镜表 JSON")
+    p_bp_ba.add_argument("--retrieval-plan", "-p", required=True, help="检索计划 JSON")
+    p_bp_ba.add_argument("--output", "-o", required=True, help="输出绑定分镜表 JSON")
+    p_bp_ba.add_argument("--strict", action="store_true", help="严格模式（无候选则 BLOCKED）")
+    p_bp_ba.set_defaults(func=cmd_blueprint_bind_assets)
+    p_bp_vbs = p_bp_sub.add_parser("validate-bound-storyboard", help="验证绑定分镜表")
+    p_bp_vbs.add_argument("--input", "-i", required=True, help="绑定分镜表 JSON")
+    p_bp_vbs.add_argument("--storyboard", "-s", default=None, help="原蓝图分镜表（交叉验证）")
+    p_bp_vbs.add_argument("--retrieval-plan", "-p", default=None, help="检索计划（交叉验证）")
+    p_bp_vbs.set_defaults(func=cmd_blueprint_validate_bound_storyboard)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
