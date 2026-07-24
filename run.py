@@ -1995,6 +1995,91 @@ def cmd_blueprint_validate_render_manifest(args):
         sys.exit(1)
 
 
+def cmd_blueprint_plan_job(args):
+    """生成生产作业计划（仅干运行，不执行任何阶段）"""
+    from src.blueprint.job_planner import plan_job, save_job_plan
+
+    try:
+        job_plan = plan_job(
+            analysis_report=args.report,
+            script_input=args.script,
+            content_domain=args.content_domain,
+            output_root=args.output_root,
+            quality_profile=args.quality,
+            strict=args.strict,
+            source_video=args.source_video or "",
+        )
+    except ValueError as e:
+        print(f"[ERROR] {e}")
+        sys.exit(2)
+
+    plan_path = save_job_plan(job_plan)
+    ss = job_plan["stage_summary"]
+
+    print(f"[OK] Job plan saved: {plan_path}")
+    print(f"  Job ID:        {job_plan['job_id']}")
+    print(f"  Fingerprint:   {job_plan['job_fingerprint']}")
+    print(f"  Domain:        {job_plan['content_domain']} → {job_plan['asset_domain']}")
+    print(f"  Quality:       {job_plan['quality_profile']}")
+    print(f"  Strict:        {job_plan['strict_binding']}")
+    print(f"  Executable:    {job_plan['executable']}")
+    print(f"  Stages:        total={ss['total']} ready={ss['ready']} blocked={ss['blocked']}")
+    if not job_plan["executable"]:
+        print(f"  Blocking errors:")
+        for e in job_plan["blocking_errors"]:
+            print(f"    - {e}")
+    if args.plan_output:
+        import shutil
+        from pathlib import Path as _P
+        dest = _P(args.plan_output)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(plan_path), str(dest))
+        print(f"  Plan copy:     {dest}")
+
+
+def cmd_blueprint_validate_job_plan(args):
+    """验证生产作业计划"""
+    from src.blueprint.job_plan_validator import validate_job_plan_file
+
+    passed, errors = validate_job_plan_file(args.input)
+    if passed:
+        print("Job plan validation: PASS")
+    else:
+        print("Job plan validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
+def cmd_blueprint_inspect_job_plan(args):
+    """查看生产作业计划概要"""
+    import json
+    p = Path(args.input)
+    if not p.exists():
+        print(f"[ERROR] Job plan not found: {p}")
+        sys.exit(1)
+    plan = json.loads(p.read_text(encoding="utf-8"))
+    ss = plan.get("stage_summary", {})
+
+    print(f"Job ID:        {plan.get('job_id', '?')}")
+    print(f"Fingerprint:   {plan.get('job_fingerprint', '?')}")
+    print(f"Mode:          {plan.get('mode', '?')}")
+    print(f"Domain:        {plan.get('content_domain', '?')} → {plan.get('asset_domain', '?')}")
+    print(f"Quality:       {plan.get('quality_profile', '?')}")
+    print(f"Executable:    {plan.get('executable', '?')}")
+    print(f"Stages:        total={ss.get('total', '?')} ready={ss.get('ready', '?')} blocked={ss.get('blocked', '?')}")
+    print()
+    for s in plan.get("stages", []):
+        status_icon = {"ready": "✓", "blocked": "✗", "skipped": "→"}.get(s["status"], "?")
+        print(f"  [{status_icon}] {s['stage_type']:25s} status={s['status']:8s}")
+        if s.get("blocking_reason"):
+            print(f"       blocked: {s['blocking_reason']}")
+        if s.get("expected_output_id") == "pending":
+            out_files = [str(v) for v in s.get("outputs", {}).values()]
+            for of in out_files:
+                print(f"       → {of}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -2263,6 +2348,25 @@ def main():
     p_bp_vrm = p_bp_sub.add_parser("validate-render-manifest", help="验证渲染清单")
     p_bp_vrm.add_argument("--input", "-i", required=True, help="Render Manifest JSON 路径")
     p_bp_vrm.set_defaults(func=cmd_blueprint_validate_render_manifest)
+    p_bp_pj = p_bp_sub.add_parser("plan-job", help="生成生产作业计划（仅干运行）")
+    p_bp_pj.add_argument("--report", "-r", required=True, help="分析报告 JSON 路径")
+    p_bp_pj.add_argument("--script", "-s", required=True, help="脚本输入 JSON 或 TXT 路径")
+    p_bp_pj.add_argument("--content-domain", required=True,
+                         choices=["travel_scenery", "short_drama", "fitness", "product_showcase"],
+                         help="内容领域")
+    p_bp_pj.add_argument("--output-root", "-o", required=True, help="输出根目录")
+    p_bp_pj.add_argument("--quality", default="quick_preview",
+                         choices=["quick_preview", "review", "final"], help="质量预设")
+    p_bp_pj.add_argument("--strict", action="store_true", help="严格素材绑定")
+    p_bp_pj.add_argument("--source-video", default="", help="来源视频（可选）")
+    p_bp_pj.add_argument("--plan-output", default=None, help="计划副本路径（可选）")
+    p_bp_pj.set_defaults(func=cmd_blueprint_plan_job)
+    p_bp_vjp = p_bp_sub.add_parser("validate-job-plan", help="验证生产作业计划")
+    p_bp_vjp.add_argument("--input", "-i", required=True, help="Job Plan JSON 路径")
+    p_bp_vjp.set_defaults(func=cmd_blueprint_validate_job_plan)
+    p_bp_ijp = p_bp_sub.add_parser("inspect-job-plan", help="查看生产作业计划概要")
+    p_bp_ijp.add_argument("--input", "-i", required=True, help="Job Plan JSON 路径")
+    p_bp_ijp.set_defaults(func=cmd_blueprint_inspect_job_plan)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
