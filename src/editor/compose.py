@@ -362,15 +362,19 @@ class VideoComposer:
                     logger.warning(f"  Audio trim failed: {e}")
 
             # ── Export ───────────────────────────────────────
+            # Phase 2.4.3C.2: write to .partial first, rename atomically on success.
+            # Prevents damaged files (e.g. missing moov atom) from persisting
+            # as seemingly-valid outputs.
+            partial_path = output_path.parent / (output_path.stem + ".partial.mp4")
             ffmpeg_params = ["-pix_fmt", "yuv420p", "-movflags", "+faststart",
                              "-profile:v", "main", "-level", "4.0", "-shortest"]
             logger.info(
-                f"渲染导出: {output_path} "
+                f"渲染导出: {output_path} (via {partial_path.name}) "
                 f"(codec={self.video_codec}, bitrate={effective_bitrate}, yuv420p, duration={final_duration:.1f}s)"
             )
             try:
                 final_clip.write_videofile(
-                    str(output_path),
+                    str(partial_path),
                     fps=self.fps,
                     codec=self.video_codec,
                     audio_codec=self.audio_codec,
@@ -380,14 +384,33 @@ class VideoComposer:
                     ffmpeg_params=ffmpeg_params,
                     logger=None,
                 )
+            except Exception:
+                # Write failed — remove partial, do NOT leave damaged file
+                try:
+                    final_clip.close()
+                except Exception:
+                    pass
+                if partial_path.exists():
+                    try:
+                        partial_path.unlink()
+                        logger.warning(f"Removed failed partial: {partial_path}")
+                    except Exception:
+                        pass
+                raise
             finally:
                 try:
                     final_clip.close()
                 except Exception:
                     pass
 
-            # Post-export validation
-            self._validate_export(output_path, (tw, th), final_duration)
+            # Post-export validation on partial
+            self._validate_export(partial_path, (tw, th), final_duration)
+
+            # Validation passed — atomic rename to final
+            if output_path.exists():
+                output_path.unlink()
+            shutil.move(str(partial_path), str(output_path))
+            logger.info(f"Atomic rename: {partial_path.name} → {output_path.name}")
 
             if progress_callback:
                 progress_callback(100)

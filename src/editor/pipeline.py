@@ -283,9 +283,9 @@ def edit_from_storyboard(
         )
     except Exception as exc:
         logger.error(f"视频合成失败: {exc}")
-        # Preserve partial output if it exists
-        if output_path.exists():
-            logger.info(f"  已保留部分输出: {output_path}")
+        # Phase 2.4.3C.2: damaged partial files are cleaned by compose.
+        # Do NOT claim to have preserved output — the partial is gone.
+        # Only report that render failed.
         raise
 
     # ── 5. Summary ───────────────────────────────────────────

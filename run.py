@@ -982,28 +982,51 @@ def cmd_storyboard_inspect(args):
 
 
 def cmd_video_probe(args):
-    """查看视频文件信息 — duration, resolution, fps, audio"""
+    """查看视频文件信息 — duration, resolution, fps, audio
+
+    Exit codes:
+      0 — valid video, successfully probed
+      1 — file not found, cannot open, or corrupted (moov atom missing, etc.)
+    """
     from pathlib import Path
     vp = Path(args.input)
     if not vp.exists():
-        print(f"[ERROR] Video not found: {vp}"); return
+        print(f"[ERROR] Video not found: {vp}")
+        sys.exit(1)
+
+    openable = False
+    probed_ok = False
+
     try:
         import cv2
         cap = cv2.VideoCapture(str(vp))
         if not cap.isOpened():
-            print(f"[ERROR] Cannot open: {vp}"); return
+            print(f"[ERROR] Cannot open video (possibly corrupted or moov atom missing): {vp}")
+            sys.exit(1)
         fps = cap.get(cv2.CAP_PROP_FPS)
         frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         dur = frames / fps if fps > 0 else 0
         cap.release()
+        if w <= 0 or h <= 0:
+            print(f"[ERROR] Invalid video dimensions: {w}x{h} — file may be corrupted")
+            sys.exit(1)
+        if frames <= 0:
+            print(f"[ERROR] No frames in video — file may be corrupted or empty")
+            sys.exit(1)
+        openable = True
         print(f"  File:       {vp}")
         print(f"  Duration:   {dur:.1f}s ({frames:.0f} frames)")
         print(f"  Resolution: {w}x{h}")
         print(f"  FPS:        {fps:.1f}")
+        probed_ok = True
+    except SystemExit:
+        raise
     except Exception as e:
-        print(f"  OpenCV probe failed: {e}")
+        print(f"[ERROR] OpenCV probe failed: {e}")
+        sys.exit(1)
+
     # Try moviepy for audio info
     try:
         from moviepy.editor import VideoFileClip
@@ -1015,9 +1038,15 @@ def cmd_video_probe(args):
         clip.close()
     except Exception as e:
         print(f"  Audio probe: N/A ({e})")
+
     # File size
-    size_mb = vp.stat().st_size / (1024 * 1024)
+    size_mb = vp.stat().st_size / (1024 * 1024) if vp.exists() else 0
     print(f"  File size:  {size_mb:.1f} MB")
+
+    if not probed_ok:
+        print(f"[ERROR] Video probe incomplete for: {vp}")
+        sys.exit(1)
+    # Success: ExitCode=0 (default)
 
 
 def cmd_tts_synth(args):
@@ -1919,6 +1948,53 @@ def cmd_blueprint_validate_bound_storyboard(args):
         sys.exit(1)
 
 
+def cmd_blueprint_render_bound(args):
+    """渲染绑定分镜表"""
+    from src.blueprint.render_bridge import render_bound_storyboard
+
+    try:
+        manifest = render_bound_storyboard(
+            bound_path=args.bound_storyboard,
+            output_video=args.output,
+            quality_profile=args.quality,
+            manifest_path=args.manifest,
+            source_storyboard_path=args.source_storyboard,
+            retrieval_plan_path=args.retrieval_plan,
+        )
+    except RuntimeError as e:
+        print(f"[BLOCKED] {e}")
+        sys.exit(1)
+
+    print(f"[OK] Preview rendered: {manifest['output_video']}")
+    print(f"  Render ID:     {manifest['render_id']}")
+    print(f"  Fingerprint:   {manifest.get('render_fingerprint', 'N/A')}")
+    print(f"  Resolution:    {manifest['output_width']}x{manifest['output_height']}")
+    print(f"  Duration:      {manifest['output_duration_sec']:.1f}s")
+    print(f"  FPS:           {manifest['output_fps']}")
+    print(f"  Audio:         {manifest['output_has_audio']}")
+    print(f"  Size:          {manifest['output_size_bytes'] / 1024:.0f} KB")
+    print(f"  Shots:         {manifest['shot_count']}")
+    print(f"  Placeholders:  {manifest['placeholder_count']}")
+    print(f"  Fallbacks:     {manifest['fallback_count']}")
+    print(f"  Render time:   {manifest['render_time_sec']:.0f}s")
+    if args.manifest:
+        print(f"  Manifest:      {args.manifest}")
+
+
+def cmd_blueprint_validate_render_manifest(args):
+    """验证渲染清单"""
+    from src.blueprint.render_manifest_validator import validate_manifest_file
+
+    passed, errors = validate_manifest_file(args.input)
+    if passed:
+        print("Manifest validation: PASS")
+    else:
+        print("Manifest validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -2174,6 +2250,19 @@ def main():
     p_bp_vbs.add_argument("--storyboard", "-s", default=None, help="原蓝图分镜表（交叉验证）")
     p_bp_vbs.add_argument("--retrieval-plan", "-p", default=None, help="检索计划（交叉验证）")
     p_bp_vbs.set_defaults(func=cmd_blueprint_validate_bound_storyboard)
+    p_bp_rb = p_bp_sub.add_parser("render-bound", help="渲染绑定分镜表为预览视频")
+    p_bp_rb.add_argument("--bound-storyboard", "-s", required=True, help="绑定分镜表 JSON")
+    p_bp_rb.add_argument("--output", "-o", required=True, help="输出视频路径")
+    p_bp_rb.add_argument("--quality", default="quick_preview",
+                         choices=["quick_preview", "review", "final"],
+                         help="质量预设")
+    p_bp_rb.add_argument("--manifest", "-m", default=None, help="渲染清单输出路径")
+    p_bp_rb.add_argument("--retrieval-plan", "-p", default=None, help="检索计划（交叉验证）")
+    p_bp_rb.add_argument("--source-storyboard", default=None, help="原始分镜表（交叉验证）")
+    p_bp_rb.set_defaults(func=cmd_blueprint_render_bound)
+    p_bp_vrm = p_bp_sub.add_parser("validate-render-manifest", help="验证渲染清单")
+    p_bp_vrm.add_argument("--input", "-i", required=True, help="Render Manifest JSON 路径")
+    p_bp_vrm.set_defaults(func=cmd_blueprint_validate_render_manifest)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
