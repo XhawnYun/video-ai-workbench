@@ -2080,6 +2080,118 @@ def cmd_blueprint_inspect_job_plan(args):
                 print(f"       → {of}")
 
 
+def cmd_blueprint_run_job(args):
+    """执行Job Plan（逐阶段运行）"""
+    from src.blueprint.job_executor import run_job
+
+    try:
+        state = run_job(
+            plan_path=args.plan,
+            stop_after=args.stop_after,
+            state_path_override=args.state_output,
+            force_new_runtime=args.force_new_runtime,
+        )
+    except RuntimeError as e:
+        print(f"[BLOCKED] {e}")
+        sys.exit(1)
+    except ValueError as e:
+        print(f"[ERROR] {e}")
+        sys.exit(2)
+
+    if state["status"] in ("failed", "blocked"):
+        print(f"[{state['status'].upper()}] Job execution {state['status']}")
+    else:
+        print(f"[OK] Job execution finished")
+    print(f"  Runtime ID:   {state['runtime_id']}")
+    print(f"  Status:        {state['status']}")
+    print(f"  Current stage: {state.get('current_stage', 'N/A')}")
+    for s in state["stages"]:
+        icon = {"succeeded": "+", "failed": "X", "pending": ".", "running": ">",
+                "blocked": "B", "skipped": "-"}.get(s["status"], "?")
+        print(f"  [{icon}] {s['stage_type']:25s} {s['status']:10s} attempt={s['attempt']}")
+        if s.get("error"):
+            print(f"       error: {s['error'][:100]}")
+    if state["status"] in ("failed", "blocked"):
+        sys.exit(1)
+
+
+def cmd_blueprint_resume_job(args):
+    """断点续跑Job"""
+    from src.blueprint.job_executor import resume_job
+
+    try:
+        state = resume_job(
+            state_path=args.state,
+            stop_after=args.stop_after,
+        )
+    except RuntimeError as e:
+        print(f"[BLOCKED] {e}")
+        sys.exit(1)
+    except ValueError as e:
+        print(f"[ERROR] {e}")
+        sys.exit(2)
+
+    if state["status"] in ("failed", "blocked"):
+        print(f"[{state['status'].upper()}] Job resumed with status {state['status']}")
+    else:
+        print(f"[OK] Job resumed")
+    print(f"  Runtime ID:   {state['runtime_id']}")
+    print(f"  Status:        {state['status']}")
+    for s in state["stages"]:
+        icon = {"succeeded": "+", "failed": "X", "pending": ".", "running": ">",
+                "blocked": "B", "skipped": "-"}.get(s["status"], "?")
+        print(f"  [{icon}] {s['stage_type']:25s} {s['status']:10s} attempt={s['attempt']}")
+        if s.get("error"):
+            print(f"       error: {s['error'][:100]}")
+    if state["status"] in ("failed", "blocked"):
+        sys.exit(1)
+
+
+def cmd_blueprint_job_status(args):
+    """查看Job运行状态"""
+    from src.blueprint.job_state import read_state
+    import json as _json
+
+    state = read_state(Path(args.state))
+    if state is None:
+        print(f"[ERROR] State file not found or corrupt: {args.state}")
+        sys.exit(1)
+
+    if args.json:
+        print(_json.dumps(state, ensure_ascii=False, indent=2))
+        return
+
+    print(f"Runtime ID:     {state['runtime_id']}")
+    print(f"Job ID:         {state['job_id']}")
+    print(f"Status:         {state['status']}")
+    print(f"Current stage:  {state.get('current_stage', 'N/A')}")
+    print(f"Attempt count:  {state.get('attempt_count', 1)}")
+    print(f"Last error:     {state.get('last_error') or '(none)'}")
+    print()
+    for s in state["stages"]:
+        icon = {"succeeded": "+", "failed": "X", "pending": ".", "running": ">",
+                "blocked": "B", "skipped": "-"}.get(s["status"], "?")
+        print(f"  [{icon}] {s['stage_type']:25s} {s['status']:10s} "
+              f"attempt={s['attempt']} exit={s.get('exit_code', '?')} "
+              f"dur={s.get('duration_sec', '?')}s")
+        if s.get("error"):
+            print(f"       error: {s['error'][:120]}")
+
+
+def cmd_blueprint_validate_job_state(args):
+    """验证Job运行时状态"""
+    from src.blueprint.job_runtime_validator import validate_job_state_file
+
+    passed, errors = validate_job_state_file(args.input)
+    if passed:
+        print("Job state validation: PASS")
+    else:
+        print("Job state validation: FAIL")
+        for e in errors:
+            print(f"  - {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="短视频AI运营工作台",
@@ -2367,6 +2479,28 @@ def main():
     p_bp_ijp = p_bp_sub.add_parser("inspect-job-plan", help="查看生产作业计划概要")
     p_bp_ijp.add_argument("--input", "-i", required=True, help="Job Plan JSON 路径")
     p_bp_ijp.set_defaults(func=cmd_blueprint_inspect_job_plan)
+    p_bp_rj = p_bp_sub.add_parser("run-job", help="执行Job Plan（逐阶段运行）")
+    p_bp_rj.add_argument("--plan", "-p", required=True, help="Job Plan JSON 路径")
+    p_bp_rj.add_argument("--stop-after", default="asset_binding",
+                         choices=["blueprint_extract", "script_mapping",
+                                  "storyboard_adapter", "retrieval_plan", "asset_binding"],
+                         help="在此阶段后停止（默认: asset_binding）")
+    p_bp_rj.add_argument("--state-output", default=None, help="状态文件输出路径（可选）")
+    p_bp_rj.add_argument("--force-new-runtime", action="store_true", help="强制创建新运行时（不resume）")
+    p_bp_rj.set_defaults(func=cmd_blueprint_run_job)
+    p_bp_rsj = p_bp_sub.add_parser("resume-job", help="断点续跑Job")
+    p_bp_rsj.add_argument("--state", "-s", required=True, help="job_state.json 路径")
+    p_bp_rsj.add_argument("--stop-after", default="asset_binding",
+                          choices=["blueprint_extract", "script_mapping",
+                                   "storyboard_adapter", "retrieval_plan", "asset_binding"])
+    p_bp_rsj.set_defaults(func=cmd_blueprint_resume_job)
+    p_bp_js = p_bp_sub.add_parser("job-status", help="查看Job运行状态")
+    p_bp_js.add_argument("--state", "-s", required=True, help="job_state.json 路径")
+    p_bp_js.add_argument("--json", action="store_true", help="JSON格式输出")
+    p_bp_js.set_defaults(func=cmd_blueprint_job_status)
+    p_bp_vjs = p_bp_sub.add_parser("validate-job-state", help="验证Job运行时状态")
+    p_bp_vjs.add_argument("--input", "-i", required=True, help="job_state.json 路径")
+    p_bp_vjs.set_defaults(func=cmd_blueprint_validate_job_state)
 
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
