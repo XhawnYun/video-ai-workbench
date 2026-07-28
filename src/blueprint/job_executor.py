@@ -29,6 +29,7 @@ from .job_state import (
 ALLOWED_STOP_AFTER = {
     "blueprint_extract", "script_mapping", "storyboard_adapter",
     "retrieval_plan", "asset_binding",
+    "bound_render", "manifest_validation",
 }
 
 POST_VALIDATORS: dict[str, tuple[str, str, str]] = {
@@ -37,6 +38,7 @@ POST_VALIDATORS: dict[str, tuple[str, str, str]] = {
     "storyboard_adapter":   ("validate-storyboard-adapter",   "-i", "blueprint_storyboard"),
     "retrieval_plan":       ("validate-retrieval-plan",       "-i", "retrieval_plan"),
     "asset_binding":        ("validate-bound-storyboard",     "-i", "bound_storyboard"),
+    "manifest_validation":  ("validate-render-manifest",      "-i", "render_manifest"),
 }
 
 FAIL_INJECT_ENV = "VIDEO_AI_FAIL_STAGE_FOR_TEST"
@@ -99,7 +101,7 @@ def _verify_plan_digest(state: dict, plan: dict, state_path: Path) -> bool:
 
 def run_job(
     plan_path: str | Path,
-    stop_after: str = "asset_binding",
+    stop_after: str = "manifest_validation",
     state_path_override: str | Path | None = None,
     force_new_runtime: bool = False,
 ) -> dict[str, Any]:
@@ -189,7 +191,11 @@ def run_job(
     run_statuses = [s["status"] for s in state["stages"]]
     all_stopped_done = all(
         run_statuses[j] == "succeeded" for j in range(min(stop_idx + 1, len(run_statuses))))
-    if all_stopped_done and stop_after == "asset_binding":
+    all_seven_done = all(run_statuses[j] == "succeeded" for j in range(7))
+    if all_seven_done:
+        state["status"] = "succeeded"
+        state["last_error"] = None
+    elif all_stopped_done:
         state["status"] = "paused"
         state["last_error"] = None
     state["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -199,7 +205,7 @@ def run_job(
 
 def resume_job(
     state_path: str | Path,
-    stop_after: str = "asset_binding",
+    stop_after: str = "manifest_validation",
 ) -> dict[str, Any]:
     """Resume a previously paused or failed job run."""
     state_path = Path(state_path).resolve()
@@ -298,7 +304,11 @@ def resume_job(
     run_statuses = [s["status"] for s in state["stages"]]
     all_stopped_done = all(
         run_statuses[j] == "succeeded" for j in range(min(stop_idx + 1, len(run_statuses))))
-    if all_stopped_done and stop_after == "asset_binding":
+    all_seven_done = all(run_statuses[j] == "succeeded" for j in range(7))
+    if all_seven_done:
+        state["status"] = "succeeded"
+        state["last_error"] = None
+    elif all_stopped_done:
         state["status"] = "paused"
         state["last_error"] = None
     state["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -341,6 +351,7 @@ def _execute_one_stage(
 
     # ── Mark running ──
     stage_state["status"] = "running"
+    stage_state.pop("error", None)  # Clear previous attempt's transient error
     stage_state["started_at"] = datetime.now(timezone.utc).isoformat()
     state["current_stage"] = st
     state["updated_at"] = stage_state["started_at"]
@@ -432,8 +443,74 @@ def _execute_one_stage(
                             f"post-stage validator error: {e}")
                 return
 
+    # ── bound_render: additional output validation ──
+    if st == "bound_render":
+        video_path = stage_plan.get("outputs", {}).get("preview_video", "")
+        manifest_path_render = stage_plan.get("outputs", {}).get("render_manifest", "")
+        vp = Path(video_path)
+        mp = Path(manifest_path_render)
+
+        # MP4 file check
+        if not vp.exists() or vp.stat().st_size == 0:
+            _fail_postcondition(stage_state, state, state_path,
+                               f"MP4 output missing or zero bytes: {video_path}")
+            return
+        stage_state["rendered_video_path"] = str(vp)
+        stage_state["rendered_video_size_bytes"] = vp.stat().st_size
+
+        # Manifest check
+        if not mp.exists():
+            _fail_postcondition(stage_state, state, state_path,
+                               f"manifest missing: {manifest_path_render}")
+            return
+        try:
+            mdata = json.loads(mp.read_text(encoding="utf-8"))
+            stage_state["manifest_path"] = str(mp)
+            stage_state["render_id"] = mdata.get("render_id", "")
+            stage_state["render_fingerprint"] = mdata.get("render_fingerprint", "")
+            if mdata.get("placeholder_count", 1) != 0:
+                _fail_postcondition(stage_state, state, state_path,
+                                   f"manifest placeholder_count != 0")
+                return
+            if mdata.get("fallback_count", 1) != 0:
+                _fail_postcondition(stage_state, state, state_path,
+                                   f"manifest fallback_count != 0")
+                return
+            if mdata.get("binding_integrity", {}).get("protected_field_mutation_count", 1) != 0:
+                _fail_postcondition(stage_state, state, state_path,
+                                   "manifest protected_field_mutation_count != 0")
+                return
+        except (json.JSONDecodeError, OSError) as e:
+            _fail_postcondition(stage_state, state, state_path,
+                               f"manifest read/parse error: {e}")
+            return
+
+        # Video probe via CLI
+        vp_argv = [sys.executable, argv[1], "video", "probe", "-i", str(vp)]
+        try:
+            vproc = subprocess.run(vp_argv, capture_output=True, text=False,
+                                   shell=False, timeout=30,
+                                   cwd=str(Path(argv[1]).parent),
+                                   env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
+                                   check=False)
+            stage_state["output_validation"] = {
+                "validator": "video-probe",
+                "exit_code": vproc.returncode,
+                "stdout": ((vproc.stdout or b"").decode("utf-8", errors="replace"))[:500],
+                "stderr": ((vproc.stderr or b"").decode("utf-8", errors="replace"))[:500],
+            }
+            if vproc.returncode != 0:
+                _fail_postcondition(stage_state, state, state_path,
+                                   f"video probe failed exit={vproc.returncode}")
+                return
+        except Exception as e:
+            _fail_postcondition(stage_state, state, state_path,
+                               f"video probe error: {e}")
+            return
+
     # ── Success ──
     stage_state["status"] = "succeeded"
+    stage_state.pop("error", None)  # Ensure no stale error from previous attempts
     stage_state["finished_at"] = datetime.now(timezone.utc).isoformat()
     state["updated_at"] = stage_state["finished_at"]
     state["last_error"] = None

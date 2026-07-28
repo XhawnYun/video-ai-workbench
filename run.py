@@ -2481,18 +2481,20 @@ def main():
     p_bp_ijp.set_defaults(func=cmd_blueprint_inspect_job_plan)
     p_bp_rj = p_bp_sub.add_parser("run-job", help="执行Job Plan（逐阶段运行）")
     p_bp_rj.add_argument("--plan", "-p", required=True, help="Job Plan JSON 路径")
-    p_bp_rj.add_argument("--stop-after", default="asset_binding",
+    p_bp_rj.add_argument("--stop-after", default="manifest_validation",
                          choices=["blueprint_extract", "script_mapping",
-                                  "storyboard_adapter", "retrieval_plan", "asset_binding"],
-                         help="在此阶段后停止（默认: asset_binding）")
+                                  "storyboard_adapter", "retrieval_plan", "asset_binding",
+                                  "bound_render", "manifest_validation"],
+                         help="在此阶段后停止（默认: manifest_validation）")
     p_bp_rj.add_argument("--state-output", default=None, help="状态文件输出路径（可选）")
     p_bp_rj.add_argument("--force-new-runtime", action="store_true", help="强制创建新运行时（不resume）")
     p_bp_rj.set_defaults(func=cmd_blueprint_run_job)
     p_bp_rsj = p_bp_sub.add_parser("resume-job", help="断点续跑Job")
     p_bp_rsj.add_argument("--state", "-s", required=True, help="job_state.json 路径")
-    p_bp_rsj.add_argument("--stop-after", default="asset_binding",
+    p_bp_rsj.add_argument("--stop-after", default="manifest_validation",
                           choices=["blueprint_extract", "script_mapping",
-                                   "storyboard_adapter", "retrieval_plan", "asset_binding"])
+                                   "storyboard_adapter", "retrieval_plan", "asset_binding",
+                                   "bound_render", "manifest_validation"])
     p_bp_rsj.set_defaults(func=cmd_blueprint_resume_job)
     p_bp_js = p_bp_sub.add_parser("job-status", help="查看Job运行状态")
     p_bp_js.add_argument("--state", "-s", required=True, help="job_state.json 路径")
