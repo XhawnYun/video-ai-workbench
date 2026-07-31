@@ -71,4 +71,3 @@ def resolve_output_root(explicit: str | Path | None = None) -> Path:
     if env:
         return Path(env).resolve()
     return Path("outputs").resolve()
-
