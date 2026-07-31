@@ -2150,7 +2150,6 @@ def cmd_blueprint_resume_job(args):
 def cmd_blueprint_job_status(args):
     """查看Job运行状态"""
     from src.blueprint.job_state import read_state
-    import json as _json
 
     state = read_state(Path(args.state))
     if state is None:
@@ -2158,6 +2157,7 @@ def cmd_blueprint_job_status(args):
         sys.exit(1)
 
     if args.json:
+        import json as _json
         print(_json.dumps(state, ensure_ascii=False, indent=2))
         return
 
@@ -2176,6 +2176,178 @@ def cmd_blueprint_job_status(args):
               f"dur={s.get('duration_sec', '?')}s")
         if s.get("error"):
             print(f"       error: {s['error'][:120]}")
+
+
+# Phase 2.5.1 Trend CLI imports (lightweight, no heavy deps)
+def _cmd_trend_collect(args):
+    from src.agents.trend.cli import cmd_trend_collect
+    cmd_trend_collect(args)
+
+
+def _cmd_trend_list(args):
+    from src.agents.trend.cli import cmd_trend_list
+    cmd_trend_list(args)
+
+
+# Phase 2.5.2 - 2.6 CLI imports — real implementations below at lines 2264+
+# Phase 2.6 Script CLI imports
+def _cmd_script_generate(args):
+    from src.agents.intelligence.insight import load_viral_data, load_deconstruction_data, extract_insights
+    from src.agents.intelligence.strategy import synthesize_strategy
+    from src.agents.memory.retriever import search_memories
+    from src.agents.script.generator import generate_script
+    from src.agents.script.report import save_script, print_script
+
+    viral = load_viral_data()
+    decon = load_deconstruction_data()
+    insights = extract_insights(viral, decon)
+    strategy = synthesize_strategy(insights, viral, decon).to_dict()
+
+    # Determine category from strategy
+    topics = strategy.get("topic_direction", ["科技"])
+    keyword = args.keyword or (topics[0] if topics else "科技")
+    mem_results = search_memories(keyword, limit=args.memory_limit or 5)
+    memories = mem_results.get("results", [])
+
+    category = args.category or (topics[0] if topics else "科技")
+    hook = args.hook or (
+        strategy.get("recommended_hooks", ["悬念型"])[0] if strategy.get("recommended_hooks") else "悬念型"
+    )
+
+    script = generate_script(strategy, memories, category=category, hook_type=hook)
+    if script is None:
+        print("[ERROR] Failed to generate script — insufficient data")
+        return
+
+    print_script(script)
+    path = save_script(script, args.output or "outputs/script_reports")
+    print(f"Script saved: {path}")
+
+
+def _cmd_video_analyze(args):
+    from src.agents.video_understanding.analyzer import analyze_video
+    from src.agents.video_understanding.report import save_video_analysis, print_analysis
+
+    bp = analyze_video(args.input)
+    print_analysis(bp)
+    path = save_video_analysis(bp, args.output or None)
+    print(f"Analysis saved: {path}")
+
+
+def _cmd_script_optimize(args):
+    from src.agents.intelligence.insight import load_viral_data, load_deconstruction_data, extract_insights
+    from src.agents.intelligence.strategy import synthesize_strategy
+    from src.agents.memory.retriever import search_memories
+    from src.agents.script.generator import generate_script
+    from src.agents.script.optimizer import optimize_script
+    from src.agents.script.report import save_script, print_script
+
+    viral = load_viral_data()
+    decon = load_deconstruction_data()
+    insights = extract_insights(viral, decon)
+    strategy = synthesize_strategy(insights, viral, decon).to_dict()
+
+    topics = strategy.get("topic_direction", ["科技"])
+    keyword = args.keyword or (topics[0] if topics else "科技")
+    mem_results = search_memories(keyword, limit=args.memory_limit or 5)
+    memories = mem_results.get("results", [])
+    category = args.category or (topics[0] if topics else "科技")
+    hook = args.hook or (
+        strategy.get("recommended_hooks", ["悬念型"])[0] if strategy.get("recommended_hooks") else "悬念型")
+
+    script = generate_script(strategy, memories, category=category, hook_type=hook)
+    if script is None:
+        print("[ERROR] Failed to generate script")
+        return
+
+    optimized, evaluation = optimize_script(script, max_rounds=args.rounds or 3)
+
+    print(f"Optimization complete: score {evaluation.overall_score:.0f}/100")
+    print(f"  Hook: {evaluation.hook_score:.0f}  Structure: {evaluation.structure_score:.0f}  Emotion: {evaluation.emotion_score:.0f}")
+    print(f"  Retention risk: {evaluation.retention_risk}")
+    print(f"  Improvements applied: {len(optimized.optimization_history)} rounds")
+
+    print_script(optimized)
+    path = save_script(optimized, args.output or "outputs/script_reports/optimized")
+    print(f"Optimized script saved: {path}")
+
+
+def _cmd_memory_build(args):
+    from src.agents.memory.index import build_index
+    from src.agents.memory.report import export_memories, print_memory_stats
+
+    imported = build_index(force=args.force)
+    print(f"Index built: {imported} items")
+    print_memory_stats()
+    if args.output:
+        path = export_memories(args.output)
+        print(f"Exported: {path}")
+
+
+def _cmd_memory_search(args):
+    from src.agents.memory.retriever import search_memories
+    from src.agents.memory.report import print_search_results
+
+    results = search_memories(args.keyword, limit=args.limit or 20)
+    print_search_results(results)
+    if args.output:
+        from pathlib import Path
+        import json as _json
+        p = Path(args.output)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(_json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Exported: {p}")
+
+
+def _cmd_intelligence_analyze(args):
+    from src.agents.intelligence.insight import load_viral_data, load_deconstruction_data, extract_insights
+    from src.agents.intelligence.strategy import synthesize_strategy
+    from src.agents.intelligence.report import save_intelligence_report, print_strategy
+
+    viral = load_viral_data()
+    decon = load_deconstruction_data()
+
+    if viral.get("total_analyzed", 0) == 0 and decon.get("total_deconstructed", 0) == 0:
+        print("[WARN] No reports found. Run 'viral analyze' and 'deconstruct analyze' first.")
+        return
+
+    insights = extract_insights(viral, decon)
+    strategy = synthesize_strategy(insights, viral, decon)
+    print_strategy(strategy)
+    path = save_intelligence_report(strategy, args.output or "outputs/intelligence_reports")
+    print(f"Report saved: {path}")
+
+
+def _cmd_deconstruct_analyze(args):
+    from src.agents.deconstruction.extractor import MockExtractor
+    from src.agents.deconstruction.report import save_deconstruction_report, print_deconstruction_summary
+
+    extractor = MockExtractor()
+    report = extractor.deconstruct_all()
+
+    if report.total_deconstructed == 0:
+        print("[WARN] No hot content data found. Run 'python run.py trend collect' first.")
+        return
+
+    print_deconstruction_summary(report)
+    path = save_deconstruction_report(report, args.output or "outputs/deconstruction_reports")
+    print(f"Report saved: {path}")
+
+
+def _cmd_viral_analyze(args):
+    from src.agents.viral.analyzer import MockAnalyzer
+    from src.agents.viral.report import save_viral_report, print_report_summary
+
+    analyzer = MockAnalyzer()
+    report = analyzer.analyze_all()
+
+    if report.total_analyzed == 0:
+        print("[WARN] No hot content data found. Run 'python run.py trend collect' first.")
+        return
+
+    print_report_summary(report)
+    path = save_viral_report(report, args.output or "outputs/viral_reports")
+    print(f"Report saved: {path}")
 
 
 def cmd_blueprint_validate_job_state(args):
@@ -2504,6 +2676,69 @@ def main():
     p_bp_vjs.add_argument("--input", "-i", required=True, help="job_state.json 路径")
     p_bp_vjs.set_defaults(func=cmd_blueprint_validate_job_state)
 
+    # Phase 2.5.1: Trend Intelligence Agent
+    p_trend = sub.add_parser("trend", help="热点趋势采集")
+    p_trend_sub = p_trend.add_subparsers(dest="action")
+    p_trend_collect = p_trend_sub.add_parser("collect", help="采集热点内容")
+    p_trend_collect.add_argument("--output", "-o", default=None, help="JSON 输出路径")
+    p_trend_collect.set_defaults(func=_cmd_trend_collect)
+    p_trend_list = p_trend_sub.add_parser("list", help="列出已采集热点")
+    p_trend_list.add_argument("--limit", "-n", type=int, default=20, help="显示条数")
+    p_trend_list.set_defaults(func=_cmd_trend_list)
+
+    # Phase 2.5.2: Viral Analysis Agent
+    p_viral = sub.add_parser("viral", help="爆款分析")
+    p_viral_sub = p_viral.add_subparsers(dest="action")
+    p_viral_analyze = p_viral_sub.add_parser("analyze", help="分析热点爆款潜力")
+    p_viral_analyze.add_argument("--output", "-o", default=None, help="报告输出目录")
+    p_viral_analyze.set_defaults(func=_cmd_viral_analyze)
+
+    # Phase 2.5.3: Deconstruction Agent
+    p_decon = sub.add_parser("deconstruct", help="爆款拆解")
+    p_decon_sub = p_decon.add_subparsers(dest="action")
+    p_decon_analyze = p_decon_sub.add_parser("analyze", help="拆解爆款内容结构")
+    p_decon_analyze.add_argument("--output", "-o", default=None, help="报告输出目录")
+    p_decon_analyze.set_defaults(func=_cmd_deconstruct_analyze)
+
+    # Phase 2.5.4: Intelligence Agent
+    p_intel = sub.add_parser("intelligence", help="内容策略")
+    p_intel_sub = p_intel.add_subparsers(dest="action")
+    p_intel_analyze = p_intel_sub.add_parser("analyze", help="生成内容策略报告")
+    p_intel_analyze.add_argument("--output", "-o", default=None, help="报告输出目录")
+    p_intel_analyze.set_defaults(func=_cmd_intelligence_analyze)
+
+    # Phase 2.5.5: Memory Agent
+    p_mem = sub.add_parser("memory", help="内容记忆库")
+    p_mem_sub = p_mem.add_subparsers(dest="action")
+    p_mem_build = p_mem_sub.add_parser("build", help="构建内容记忆索引")
+    p_mem_build.add_argument("--force", action="store_true", help="强制重建")
+    p_mem_build.add_argument("--output", "-o", default=None, help="JSON导出路径")
+    p_mem_build.set_defaults(func=_cmd_memory_build)
+    p_mem_search = p_mem_sub.add_parser("search", help="搜索内容记忆")
+    p_mem_search.add_argument("--keyword", "-k", required=True, help="搜索关键词")
+    p_mem_search.add_argument("--limit", "-n", type=int, default=20, help="返回条数")
+    p_mem_search.add_argument("--output", "-o", default=None, help="结果导出路径")
+    p_mem_search.set_defaults(func=_cmd_memory_search)
+
+    # Phase 2.6: Script Generation Agent
+    p_scr = sub.add_parser("script", help="脚本生成")
+    p_scr_sub = p_scr.add_subparsers(dest="action")
+    p_scr_gen = p_scr_sub.add_parser("generate", help="生成短视频脚本")
+    p_scr_gen.add_argument("--keyword", "-k", default=None, help="记忆搜索关键词")
+    p_scr_gen.add_argument("--category", "-c", default=None, help="内容类别")
+    p_scr_gen.add_argument("--hook", default=None, help="钩子类型")
+    p_scr_gen.add_argument("--memory-limit", type=int, default=5, help="记忆检索条数")
+    p_scr_gen.add_argument("--output", "-o", default=None, help="输出目录")
+    p_scr_gen.set_defaults(func=_cmd_script_generate)
+    p_scr_opt = p_scr_sub.add_parser("optimize", help="生成并优化脚本")
+    p_scr_opt.add_argument("--keyword", "-k", default=None, help="记忆搜索关键词")
+    p_scr_opt.add_argument("--category", "-c", default=None, help="内容类别")
+    p_scr_opt.add_argument("--hook", default=None, help="钩子类型")
+    p_scr_opt.add_argument("--memory-limit", type=int, default=5, help="记忆检索条数")
+    p_scr_opt.add_argument("--rounds", "-r", type=int, default=3, help="最大优化轮数")
+    p_scr_opt.add_argument("--output", "-o", default=None, help="输出目录")
+    p_scr_opt.set_defaults(func=_cmd_script_optimize)
+
     p_health = sub.add_parser("health", help="系统健康检查")
     p_health.set_defaults(func=cmd_health)
 
@@ -2512,6 +2747,11 @@ def main():
     p_video_probe = p_video_sub.add_parser("probe", help="查看视频信息")
     p_video_probe.add_argument("--input", "-i", required=True, help="视频文件路径")
     p_video_probe.set_defaults(func=cmd_video_probe)
+    # Phase 2.7: Video Understanding
+    p_video_analyze = p_video_sub.add_parser("analyze", help="分析视频制作规律")
+    p_video_analyze.add_argument("--input", "-i", required=True, help="视频文件路径")
+    p_video_analyze.add_argument("--output", "-o", default=None, help="输出目录")
+    p_video_analyze.set_defaults(func=_cmd_video_analyze)
 
     p_tts = sub.add_parser("tts", help="TTS 语音合成")
     p_tts_sub = p_tts.add_subparsers(dest="action")
