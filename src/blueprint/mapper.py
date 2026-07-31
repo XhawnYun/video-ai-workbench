@@ -217,6 +217,139 @@ def resolve_chars_per_second(
 
 
 # ═══════════════════════════════════════════════════════════════
+# Boundary-preserving mapping (Phase 2.8A)
+# ═══════════════════════════════════════════════════════════════
+
+def _map_preserve_boundaries(
+    bp: dict,
+    bp_id: str,
+    slots_raw: list[dict],
+    units: list[ScriptUnit],
+    cps: float,
+    cps_source: str,
+    title: str,
+    total_chars: int,
+    script_path: Path,
+    total_dur: float,
+) -> MappedBlueprint:
+    """1:1 mapping — each ScriptUnit → one TimelineSlot.  No text reflow."""
+    if len(units) != len(slots_raw):
+        raise ValueError(
+            f"preserve_unit_boundaries=True requires unit_count == slot_count, "
+            f"but unit_count={len(units)} slot_count={len(slots_raw)} "
+            f"(blueprint={bp_id} script={script_path})"
+        )
+
+    mapped_slots: list[MappedSlot] = []
+    warnings: list[str] = []
+    total_narration_chars = 0
+
+    for i, (slot_raw, unit) in enumerate(zip(slots_raw, units)):
+        sid = slot_raw["slot_id"]
+        dur = float(slot_raw["duration_sec"])
+        capacity = round(dur * cps, 1)
+        narration = unit.text   # ← 完整保留，不拼接不拆分
+        slot_char_count = len(narration)
+        total_narration_chars += slot_char_count
+
+        cap_ratio = round(slot_char_count / capacity, 3) if capacity > 0 else 0.0
+
+        # Capacity warning (non-blocking)
+        if cap_ratio > 1.0:
+            warnings.append(
+                f"{sid}: capacity_ratio={cap_ratio:.2f} exceeds 1.0 — "
+                f"narration ({slot_char_count} chars) > capacity ({capacity:.1f} chars "
+                f"at {cps} chars/s over {dur}s)"
+            )
+
+        mapped_slots.append(MappedSlot(
+            slot_id=sid,
+            start_sec=slot_raw["start_sec"],
+            end_sec=slot_raw["end_sec"],
+            duration_sec=dur,
+            source_unit_ids=[unit.unit_id],
+            narration_text=narration,
+            subtitle_text=narration,
+            narration_char_count=slot_char_count,
+            estimated_speech_duration_sec=round(slot_char_count / cps, 2) if cps > 0 else 0.0,
+            slot_capacity_chars=capacity,
+            capacity_ratio=cap_ratio,
+            narrative_role=slot_raw.get("narrative_role", "unknown"),
+            shot_type=slot_raw.get("shot_type", "unknown"),
+            camera_motion=slot_raw.get("camera_motion", "unknown"),
+            transition_in=slot_raw.get("transition_in", "unknown"),
+            transition_out=slot_raw.get("transition_out", "unknown"),
+            visual_function=slot_raw.get("visual_function", ""),
+            audio_function=slot_raw.get("audio_function", ""),
+            emotion_target=slot_raw.get("emotion_target", "unknown"),
+            source_evidence=[
+                f"blueprint.timeline_slots.{sid}",
+                f"chars_per_second={cps} ({cps_source})",
+                f"unit={unit.unit_id}",
+                "preserve_unit_boundaries=True",
+            ],
+            confidence=0.85,
+        ))
+
+    # ── Quality metrics ──
+    ratios = [s.capacity_ratio for s in mapped_slots]
+    quality = MappingQuality(
+        slots_with_narration=sum(1 for s in mapped_slots if s.narration_char_count > 0),
+        empty_narration_slots=0,
+        slots_over_capacity=sum(1 for r in ratios if r > 1.0),
+        max_capacity_ratio=round(max(ratios), 3) if ratios else 0.0,
+        avg_capacity_ratio=round(sum(ratios) / len(ratios), 3) if ratios else 0.0,
+        total_narration_chars=total_narration_chars,
+        total_script_chars=total_chars,
+    )
+
+    # ── cps source label ──
+    if cps_source.startswith("CLI"):
+        cps_source_label = "cli_override"
+    elif "blueprint" in cps_source:
+        cps_source_label = "blueprint"
+    else:
+        cps_source_label = "default"
+
+    ALGORITHM_VERSION = "2.4.1.1"
+
+    # ── Build result (deterministic ID includes mode marker) ──
+    mapping_id = MappedBlueprint.generate_mapping_id(
+        blueprint_id=bp_id,
+        script_text="".join(u.text for u in units),
+        chars_per_second=cps,
+        duration_tolerance_sec=0.2,
+        algorithm_version=ALGORITHM_VERSION,
+    )
+    # Append mode marker so same input in different modes produces distinct IDs
+    mapping_id = mapping_id + "_pbu"
+
+    return MappedBlueprint(
+        mapping_id=mapping_id,
+        source_blueprint_id=bp_id,
+        source_script=SourceScriptMeta(
+            path=str(script_path.resolve()),
+            title=title,
+            total_chars=total_chars,
+            estimated_duration_sec=round(total_chars / cps, 1) if cps > 0 else 0.0,
+        ),
+        mapping_policy=MappingPolicy(
+            target_duration_sec=total_dur,
+            slot_count=len(slots_raw),
+            chars_per_second=cps,
+            chars_per_second_source=cps_source_label,
+            mapper_algorithm_version=ALGORITHM_VERSION,
+            source_evidence=[cps_source, "preserve_unit_boundaries=True"],
+        ),
+        script_units=list(units),
+        mapped_slots=mapped_slots,
+        unmapped_units=[],
+        mapping_warnings=warnings,
+        quality=quality,
+    )
+
+
+# ═══════════════════════════════════════════════════════════════
 # Main mapper
 # ═══════════════════════════════════════════════════════════════
 
@@ -224,6 +357,8 @@ def map_script_to_blueprint(
     blueprint_path: str | Path,
     script_path: str | Path,
     chars_per_second: float | None = None,
+    *,
+    preserve_unit_boundaries: bool = False,
 ) -> MappedBlueprint:
     """Map script content onto Reference Blueprint timeline slots.
 
@@ -231,6 +366,9 @@ def map_script_to_blueprint(
         blueprint_path: Path to Reference Blueprint JSON (2.4.0).
         script_path: Path to script JSON or TXT.
         chars_per_second: Override speech rate (None = auto-detect).
+        preserve_unit_boundaries: If True, each ScriptUnit maps 1:1 to a
+            TimelineSlot.  No text concatenation or re-splitting occurs.
+            Units count must equal slots count.  Default False (legacy).
 
     Returns:
         MappedBlueprint with all slots populated and quality metrics computed.
@@ -272,6 +410,15 @@ def map_script_to_blueprint(
             source_evidence=seg.get("source_evidence", []),
             confidence=0.8 if seg.get("semantic_role", "unknown") != "unknown" else 0.5,
         ))
+
+    # ═══════════════════════════════════════════════════════════════
+    # Boundary-preserving mode (Phase 2.8A)
+    # ═══════════════════════════════════════════════════════════════
+    if preserve_unit_boundaries:
+        return _map_preserve_boundaries(
+            bp, bp_id, slots_raw, units, cps, cps_source,
+            title, total_chars, script_path, total_dur,
+        )
 
     # ── Greedy forward mapping with accumulated capacity ──
     # Strategy: concatenate all script text, then distribute chunk-by-chunk

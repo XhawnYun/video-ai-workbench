@@ -2761,6 +2761,10 @@ def main():
     p_tts_synth.add_argument("--voice", default="zh-CN-XiaoxiaoNeural", help="edge-tts 语音名")
     p_tts_synth.set_defaults(func=cmd_tts_synth)
 
+    # Phase 2.8A: Agent-to-Blueprint Bridge
+    from src.orchestration.agent_blueprint.cli import register_agent_job_commands
+    register_agent_job_commands(sub)
+
     p_pipeline = sub.add_parser("pipeline", help="一键式创作管线")
     p_pipeline_sub = p_pipeline.add_subparsers(dest="action")
     p_pipe_make = p_pipeline_sub.add_parser("make", help="执行完整管线")
