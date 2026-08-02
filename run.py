@@ -1868,13 +1868,36 @@ def cmd_blueprint_validate_storyboard(args):
 
 def cmd_blueprint_retrieval_dry_run(args):
     """检索预演 — 不写回素材路径"""
-    from src.blueprint.retrieval_planner import plan_retrieval
+    from src.blueprint.retrieval_planner import plan_retrieval, AssetSearchContext
     from src.blueprint.retrieval_plan_validator import validate_retrieval_plan
+    from pathlib import Path
+
+    search_context = None
+
+    # ── --asset-db is reserved and unsupported ──
+    if getattr(args, "asset_db", None):
+        print(
+            "[FATAL] --asset-db is reserved for a future database retrieval backend "
+            "and is not supported by the current metadata/CLIP retrieval backend.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    has_context = (getattr(args, "asset_root", None) or getattr(args, "asset_metadata_root", None)
+                   or getattr(args, "no_production_fallback", False))
+    if has_context:
+        search_context = AssetSearchContext(
+            asset_root=Path(args.asset_root) if getattr(args, "asset_root", None) else None,
+            metadata_root=Path(args.asset_metadata_root) if getattr(args, "asset_metadata_root", None) else None,
+            database_path=Path(args.asset_db) if getattr(args, "asset_db", None) else None,
+            allow_production_fallback=not getattr(args, "no_production_fallback", False),
+        )
 
     plan = plan_retrieval(
         storyboard_path=args.storyboard,
         top_k=args.top_k,
         output_path=args.output,
+        search_context=search_context,
     )
     q = plan["quality"]
     print(f"[OK] Retrieval plan saved: {args.output}")
@@ -1889,8 +1912,11 @@ def cmd_blueprint_retrieval_dry_run(args):
     for w in plan.get("warnings", []):
         print(f"  [WARN] {w}")
 
-    # Validate
-    passed, errors = validate_retrieval_plan(plan)
+    # Validate (use same metadata_root + fallback policy as retrieval)
+    metadata_root = getattr(args, "asset_metadata_root", None)
+    allow_fb = not getattr(args, "no_production_fallback", False)
+    passed, errors = validate_retrieval_plan(plan, metadata_root=metadata_root,
+                                              allow_production_fallback=allow_fb)
     if passed:
         print(f"  Plan validation: PASS")
     else:
@@ -1902,7 +1928,10 @@ def cmd_blueprint_retrieval_dry_run(args):
 def cmd_blueprint_validate_retrieval_plan(args):
     """验证检索计划"""
     from src.blueprint.retrieval_plan_validator import validate_plan_file
-    passed, errors = validate_plan_file(args.input)
+    metadata_root = getattr(args, "asset_metadata_root", None)
+    allow_fb = not getattr(args, "no_production_fallback", False)
+    passed, errors = validate_plan_file(args.input, metadata_root=metadata_root,
+                                         allow_production_fallback=allow_fb)
     if passed:
         print("Retrieval plan validation: PASS")
     else:
@@ -2604,9 +2633,17 @@ def main():
     p_bp_rd.add_argument("--storyboard", "-s", required=True, help="分镜表 JSON 路径")
     p_bp_rd.add_argument("--top-k", type=int, default=5, help="每镜头候选数上限")
     p_bp_rd.add_argument("--output", "-o", required=True, help="输出检索计划 JSON 路径")
+    p_bp_rd.add_argument("--asset-root", default=None, help="素材根目录（隔离模式）")
+    p_bp_rd.add_argument("--asset-metadata-root", default=None, help="元数据索引根目录（隔离模式）")
+    p_bp_rd.add_argument("--asset-db", default=None, help="保留参数，当前检索后端不支持；传入时退出码为2")
+    p_bp_rd.add_argument("--no-production-fallback", action="store_true",
+                         help="禁止回退到生产素材池")
     p_bp_rd.set_defaults(func=cmd_blueprint_retrieval_dry_run)
     p_bp_vrp = p_bp_sub.add_parser("validate-retrieval-plan", help="验证检索计划")
     p_bp_vrp.add_argument("--input", "-i", required=True, help="检索计划 JSON 路径")
+    p_bp_vrp.add_argument("--asset-metadata-root", default=None, help="元数据索引根目录（隔离模式）")
+    p_bp_vrp.add_argument("--no-production-fallback", action="store_true",
+                          help="禁止回退到生产索引")
     p_bp_vrp.set_defaults(func=cmd_blueprint_validate_retrieval_plan)
     p_bp_ba = p_bp_sub.add_parser("bind-assets", help="绑定候选素材到分镜表")
     p_bp_ba.add_argument("--storyboard", "-s", required=True, help="蓝图分镜表 JSON")

@@ -30,6 +30,8 @@ def plan_job(
     quality_profile: str = "quick_preview",
     strict: bool = True,
     source_video: str = "",
+    *,
+    asset_search_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Generate a dry-run Job Plan. Never executes any stage."""
     errors: list[str] = []
@@ -49,6 +51,13 @@ def plan_job(
         errors.append(f"script_input not found: {script_path}")
     if source_video_path and not source_video_path.exists():
         errors.append(f"source_video not found: {source_video_path}")
+
+    # ── Reject unsupported database_path ──
+    if asset_search_context and asset_search_context.get("database_path"):
+        errors.append(
+            "asset_search_context.database_path: reserved for a future database "
+            "retrieval backend and not supported by the current metadata/CLIP backend"
+        )
 
     # ── content_domain ──
     domain_declared = content_domain in DECLARED_DOMAINS
@@ -87,6 +96,7 @@ def plan_job(
         script_input=str(script_path),
         output_root=str(output_path),
         source_video=str(source_video_path) if source_video_path else "",
+        asset_search_context=asset_search_context,
     )
 
     job_root = output_path / job_id
@@ -180,8 +190,32 @@ def plan_job(
     ))
 
     # Stage 4: retrieval_plan
+    db_context_unsupported = bool(
+        asset_search_context and asset_search_context.get("database_path")
+    )
     s4_status = "ready" if s3_status == "ready" else "blocked"
-    s4_reason = f"upstream stage {STAGE_DEPENDS['retrieval_plan'][0]} is blocked" if s4_status == "blocked" else ""
+    if s4_status == "ready" and db_context_unsupported:
+        s4_status = "blocked"
+    s4_reason = ""
+    if s4_status == "blocked":
+        if db_context_unsupported:
+            s4_reason = (
+                "asset_search_context.database_path is reserved for a future "
+                "database retrieval backend and is unsupported by the current "
+                "metadata/CLIP backend"
+            )
+        else:
+            s4_reason = f"upstream stage {STAGE_DEPENDS['retrieval_plan'][0]} is blocked"
+
+    ret_argv = make_command_argv("retrieval-dry-run", "-s", str(bp_sb), "--top-k", "5", "-o", str(ret_plan))
+    if asset_search_context and not db_context_unsupported:
+        asc = asset_search_context
+        if asc.get("asset_root"):
+            ret_argv.extend(["--asset-root", str(asc["asset_root"])])
+        if asc.get("metadata_root"):
+            ret_argv.extend(["--asset-metadata-root", str(asc["metadata_root"])])
+        if asc.get("allow_production_fallback") is False:
+            ret_argv.append("--no-production-fallback")
 
     stages.append(build_stage(
         stage_type="retrieval_plan",
@@ -189,7 +223,7 @@ def plan_job(
         inputs={"blueprint_storyboard": str(bp_sb)},
         outputs={"retrieval_plan": str(ret_plan)},
         depends_on=STAGE_DEPENDS["retrieval_plan"],
-        command_argv=make_command_argv("retrieval-dry-run", "-s", str(bp_sb), "--top-k", "5", "-o", str(ret_plan)),
+        command_argv=ret_argv,
         input_ids=[str(bp_sb)],
         expected_output_id="pending",
         blocking_reason=s4_reason,
@@ -312,6 +346,7 @@ def plan_job(
         "blocking_errors": errors,
         "warnings": warnings,
         "executable": executable,
+        "asset_search_context": asset_search_context,
         "provenance": {
             "generator": "job_planner",
             "schema_version": JOB_SCHEMA,

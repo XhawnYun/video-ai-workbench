@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from src.assets.clip_analyzer import resolve_clip_segment_index_path
+
 
 def _sha1_cache() -> dict[str, str]:
     if not hasattr(_sha1_cache, "_cache"):
@@ -34,9 +36,28 @@ def _file_sha1(path: str) -> str:
 
 
 def validate_retrieval_plan(data: dict[str, Any],
-                            index_path: str = "assets/index/clip_segment_index.json"
+                            index_path: str = "assets/index/clip_segment_index.json",
+                            *,
+                            metadata_root: str | None = None,
+                            allow_production_fallback: bool = True,
                             ) -> tuple[bool, list[str]]:
     errors: list[str] = []
+
+    # ── Resolve index path (respect explicit index_path when no metadata_root) ──
+    DEFAULT_INDEX_PATH = "assets/index/clip_segment_index.json"
+    if metadata_root is not None:
+        resolved = resolve_clip_segment_index_path(
+            metadata_root=metadata_root,
+            allow_production_fallback=allow_production_fallback,
+        )
+    elif index_path and str(index_path) != DEFAULT_INDEX_PATH:
+        resolved = Path(index_path)
+    else:
+        resolved = resolve_clip_segment_index_path(
+            metadata_root=None,
+            allow_production_fallback=allow_production_fallback,
+        )
+    index_path = str(resolved) if resolved is not None else ""
 
     if data.get("schema_version") != "2.4.3a":
         errors.append(f"schema_version: expected '2.4.3a', got '{data.get('schema_version')}'")
@@ -222,7 +243,9 @@ def _tn(t):
     return t.__name__
 
 
-def validate_plan_file(path: str | Path) -> tuple[bool, list[str]]:
+def validate_plan_file(path: str | Path, *,
+                       metadata_root: str | None = None,
+                       allow_production_fallback: bool = True) -> tuple[bool, list[str]]:
     p = Path(path)
     if not p.exists():
         return False, [f"File not found: {p}"]
@@ -230,4 +253,5 @@ def validate_plan_file(path: str | Path) -> tuple[bool, list[str]]:
         data = json.loads(p.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         return False, [f"Invalid JSON: {e}"]
-    return validate_retrieval_plan(data)
+    return validate_retrieval_plan(data, metadata_root=metadata_root,
+                                   allow_production_fallback=allow_production_fallback)

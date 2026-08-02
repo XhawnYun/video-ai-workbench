@@ -420,6 +420,14 @@ def _execute_one_stage(
             val_argv = [
                 sys.executable, argv[1], "blueprint", subcmd, flag, str(output_path),
             ]
+            # ── Pass AssetSearchContext to validators (Phase 2.8B) ──
+            asc = plan.get("asset_search_context")
+            if asc:
+                if subcmd == "validate-retrieval-plan":
+                    if asc.get("metadata_root"):
+                        val_argv.extend(["--asset-metadata-root", str(asc["metadata_root"])])
+                    if asc.get("allow_production_fallback") is False:
+                        val_argv.append("--no-production-fallback")
             try:
                 vproc = subprocess.run(
                     val_argv, capture_output=True, text=False,

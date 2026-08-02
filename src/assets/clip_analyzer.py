@@ -420,17 +420,116 @@ FORBIDDEN_FLAGS = {"wrong_domain", "fitness", "gym", "workout", "train",
                    "training", "muscle", "test"}
 
 
-def _load_clip_segment_index() -> list[dict]:
-    """Load clip_segment_index.json as a flat list of clip dicts."""
-    clip_file = Path("assets/index/clip_segment_index.json")
-    if not clip_file.exists():
+def resolve_clip_segment_index_path(
+    metadata_root: str | Path | None = None,
+    allow_production_fallback: bool = True,
+) -> Path | None:
+    """Return the resolved path to clip_segment_index.json, or None.
+
+    Single source of truth for index path resolution — used by both
+    the search backend and the retrieval plan validator.
+    """
+    production = Path("assets/index/clip_segment_index.json")
+
+    if metadata_root is not None:
+        scoped = Path(metadata_root) / "clip_segment_index.json"
+        if scoped.exists():
+            return scoped
+        if allow_production_fallback:
+            return production
+        return None
+
+    # metadata_root is None
+    if allow_production_fallback:
+        return production
+    return None
+
+
+def _load_clip_data_from_file(path: Path) -> list[dict]:
+    """Parse a clip_segment_index.json file into a flat list of clip dicts.
+
+    Supports four formats:
+      A. Top-level list:       [{"clip_id": "..."}, ...]
+      B. Top-level dict clips: {"clips": [{"clip_id": "..."}, ...]}
+      C. Top-level dict records (flat): {"records": [{"clip_id": "..."}, ...]}
+      D. Top-level dict parents (nested):
+           {"parents": [{"parent_video": "...", "clips": [...], "tags": [...]}, ...]}
+           Also supports "segments" as child key.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
         return []
-    loaded = json.loads(clip_file.read_text("utf-8"))
-    if isinstance(loaded, list):
-        return loaded
-    elif isinstance(loaded, dict):
-        return loaded.get("clips", loaded.get("records", []))
-    return []
+
+    # Format A: top-level list
+    if isinstance(data, list):
+        return [dict(item) for item in data if isinstance(item, dict)]
+
+    if not isinstance(data, dict):
+        return []
+
+    # Format B: top-level "clips"
+    top_clips = data.get("clips")
+    if isinstance(top_clips, list):
+        return [dict(item) for item in top_clips if isinstance(item, dict)]
+
+    # Format C: top-level "records" — flat clips (no nested children)
+    records = data.get("records")
+    if isinstance(records, list):
+        is_parent = any(
+            isinstance(r, dict) and (
+                isinstance(r.get("clips"), list)
+                or isinstance(r.get("segments"), list)
+            )
+            for r in records
+        )
+        if not is_parent:
+            return [dict(r) for r in records if isinstance(r, dict)]
+        parents = records
+    else:
+        parents = data.get("parents", [])
+
+    if not isinstance(parents, list):
+        return []
+
+    # Format D: parents with nested clips/segments
+    flattened = []
+    for parent in parents:
+        if not isinstance(parent, dict):
+            continue
+        parent_video = parent.get("parent_video", "")
+        parent_tags = parent.get("tags", parent.get("visual_tags", []))
+        children = parent.get("clips", parent.get("segments", []))
+        if not isinstance(children, list):
+            continue
+        for child in children:
+            if not isinstance(child, dict):
+                continue
+            clip = dict(child)
+            if parent_video and not clip.get("parent_video"):
+                clip["parent_video"] = parent_video
+            if parent_tags and not clip.get("asset_tags"):
+                clip["asset_tags"] = parent_tags
+            flattened.append(clip)
+
+    return flattened
+
+
+def _load_clip_segment_index(search_context=None) -> list[dict]:
+    """Load clip_segment_index.json using the unified resolver."""
+    if search_context is not None:
+        meta_root = getattr(search_context, "metadata_root", None)
+        allow_fb = getattr(search_context, "allow_production_fallback", True)
+        idx_path = resolve_clip_segment_index_path(
+            metadata_root=meta_root,
+            allow_production_fallback=allow_fb,
+        )
+    else:
+        idx_path = resolve_clip_segment_index_path()
+
+    if idx_path is None or not idx_path.exists():
+        return []
+    return _load_clip_data_from_file(idx_path)
 
 
 def _clip_passes_filters(clip: dict, domain: str = "", exclude_tags: str = "",
@@ -595,7 +694,8 @@ def search_clips_batch(queries: list, top_k: int = 10, domain: str = "",
 def search_clips_metadata(queries: list, top_k: int = 10, domain: str = "",
                           prefer_tags: str = "", exclude_tags: str = "",
                           strict_quality: bool = True,
-                          hard_subtitle_policy: str = "keep") -> tuple[dict, dict]:
+                          hard_subtitle_policy: str = "keep",
+                          search_context=None) -> tuple[dict, dict]:
     """Metadata-only fallback search — no CLIP model needed.
 
     Uses visual_tags, domain, category, shot_type, emotion from
@@ -603,11 +703,12 @@ def search_clips_metadata(queries: list, top_k: int = 10, domain: str = "",
 
     Args:
         queries: list of (shot_id, query_text, required_tags, forbidden_tags)
+        search_context: optional AssetSearchContext for scoped metadata paths
 
     Returns:
         (results_by_shot_id: dict, stats: dict)
     """
-    clips = _load_clip_segment_index()
+    clips = _load_clip_segment_index(search_context=search_context)
     stats = {
         "backend": "METADATA_FALLBACK",
         "total_clips": len(clips),

@@ -85,11 +85,12 @@ def create_job_fingerprint(
     script_input: str,
     output_root: str,
     source_video: str = "",
+    asset_search_context: dict[str, Any] | None = None,
 ) -> str:
     """Deterministic fingerprint from user-provided inputs only.
     Does NOT include: job_id, created_at, job_root, temp paths, random values.
     """
-    fp = json.dumps({
+    payload: dict[str, Any] = {
         "schema": JOB_SCHEMA,
         "content_domain": content_domain,
         "quality_profile": quality_profile,
@@ -98,7 +99,10 @@ def create_job_fingerprint(
         "script_input": str(Path(script_input).resolve()),
         "output_root": str(Path(output_root).resolve()),
         "source_video": str(Path(source_video).resolve()) if source_video else "",
-    }, sort_keys=True, ensure_ascii=False)
+    }
+    if asset_search_context is not None:
+        payload["asset_search_context"] = asset_search_context
+    fp = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return "jfp_" + hashlib.sha256(fp.encode()).hexdigest()[:16]
 
 

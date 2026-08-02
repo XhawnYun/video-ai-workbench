@@ -227,33 +227,60 @@ def _estimate_tempo_variance(scenes: list[dict], avg: float) -> float:
     return round(sum(diffs) / len(diffs) / max(avg, 0.1), 2)
 
 
+BEAT_ROLES = ["hook", "pain_point", "solution", "social_proof", "cta"]
+BEAT_EMOTIONS = ["curiosity", "frustration", "confidence", "trust", "urgency"]
+MIN_BEAT_DUR = 0.15  # Must match extractor _extract_story_beats threshold
+
+
+def _make_structure(n_beats: int, n_scenes: int) -> dict[str, float]:
+    """Return per-beat increment dict whose values sum to exactly 1.0.
+
+    Each value is the fraction of total_dur that one beat occupies.
+    The extractor's _extract_story_beats computes:
+        dur = round(total_dur * role_pct, 2)
+        start = previous_end
+        end = min(start + dur, total_dur)
+
+    The last beat absorbs any rounding remainder so the sum is exactly 1.0.
+    """
+    result: dict[str, float] = {}
+    weight = 1.0 / max(n_beats, 1)
+    for i in range(n_beats):
+        role = BEAT_ROLES[i % len(BEAT_ROLES)]
+        result[f"{role}_pct"] = round(weight, 4)
+    # Absorb rounding remainder into last beat
+    last_role = BEAT_ROLES[(n_beats - 1) % len(BEAT_ROLES)]
+    running = sum(result.get(f"{BEAT_ROLES[i % len(BEAT_ROLES)]}_pct", 0.0)
+                   for i in range(n_beats - 1))
+    result[f"{last_role}_pct"] = round(1.0 - running, 4)
+    return result
+
+
+def _choose_beat_count(n_scenes: int, total_dur: float) -> int:
+    """Choose number of beats so each beat >= MIN_BEAT_DUR."""
+    if total_dur <= 0:
+        return 3
+    max_beats = max(int(total_dur / MIN_BEAT_DUR), 1)
+    # Prefer 5-beat structure if total_dur allows it, else scale down
+    for n in [5, 4, 3, 2, 1]:
+        if n <= max_beats:
+            return n
+    return 1
+
+
 def _default_structure_pcts(n_scenes: int, total: float) -> dict[str, float]:
-    if n_scenes <= 0:
-        return {"hook_pct": 0.1, "pain_point_pct": 0.2, "solution_pct": 0.5,
-                "social_proof_pct": 0.1, "cta_pct": 0.1}
-    mid = max(n_scenes - 2, 1)
-    return {
-        "hook_pct": round(1.0 / n_scenes, 3),
-        "pain_point_pct": round(1.0 / n_scenes, 3),
-        "solution_pct": round(mid / n_scenes, 3),
-        "social_proof_pct": round(1.0 / n_scenes, 3),
-        "cta_pct": round(1.0 / n_scenes, 3),
-    }
+    """Return structure percentages that sum to 1.0 and respect MIN_BEAT_DUR."""
+    n_beats = _choose_beat_count(n_scenes, total)
+    return _make_structure(n_beats, n_scenes)
 
 
 def _guess_structure_pcts(struct_lines: list[str], total: float) -> dict[str, float]:
-    n = max(len(struct_lines), 5)
-    d = {
-        "hook_pct": round(1.0 / n, 3),
-        "pain_point_pct": round(1.0 / n, 3),
-        "solution_pct": round((n - 4) / n, 3) if n > 4 else 0.4,
-        "social_proof_pct": round(1.0 / n, 3),
-        "cta_pct": round(1.0 / n, 3),
-    }
-    total_pct = sum(d.values())
-    if total_pct > 0:
-        d = {k: round(v / total_pct, 3) for k, v in d.items()}
-    return d
+    """Derive structure percentages from strategy lines, respecting MIN_BEAT_DUR."""
+    if not struct_lines:
+        return _default_structure_pcts(4, total)
+    n_lines = max(len(struct_lines), 3)
+    n_beats = _choose_beat_count(n_lines, total)
+    return _make_structure(n_beats, max(n_lines, 4))
 
 
 # ═══════════════════════════════════════════════════════════════════

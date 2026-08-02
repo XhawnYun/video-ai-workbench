@@ -8,15 +8,68 @@ Uses a per-run file-hash cache to avoid redundant I/O.
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = "2.4.3a"
+EXCLUSION_POLICY_VERSION = "source_exclusion_v1"
+
+
+@dataclass(frozen=True)
+class AssetSearchContext:
+    """Optional search isolation context — restricts asset/metadata lookups.
+
+    When None (default), the search uses production paths as before Phase 2.8B.
+    When set, searches are scoped to the provided roots.
+
+    asset_root:
+        Only candidates whose parent_video is within this directory are kept.
+        Applied AFTER source exclusion, BEFORE top-k trim.
+
+    metadata_root:
+        Overrides the clip_segment_index.json path used by METADATA_FALLBACK
+        and the retrieval plan validator.  Default: assets/index/
+
+    database_path:
+        Reserved for future database-scoped retrieval.  The current retrieval
+        backends (CLIP index and metadata fallback) do NOT consume this field.
+        It is stored in the job plan for forward compatibility only.
+
+    allow_production_fallback:
+        Controls whether the metadata index falls back to the production
+        assets/index/clip_segment_index.json when the scoped index is
+        missing.  asset_root boundary is ALWAYS enforced regardless of
+        this flag — candidates outside asset_root are always dropped.
+    """
+    asset_root: Path | None = None
+    metadata_root: Path | None = None
+    database_path: Path | None = None
+    allow_production_fallback: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "asset_root": str(self.asset_root) if self.asset_root else None,
+            "metadata_root": str(self.metadata_root) if self.metadata_root else None,
+            "database_path": str(self.database_path) if self.database_path else None,
+            "allow_production_fallback": self.allow_production_fallback,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any] | None) -> "AssetSearchContext | None":
+        if not d:
+            return None
+        return cls(
+            asset_root=Path(d["asset_root"]) if d.get("asset_root") else None,
+            metadata_root=Path(d["metadata_root"]) if d.get("metadata_root") else None,
+            database_path=Path(d["database_path"]) if d.get("database_path") else None,
+            allow_production_fallback=d.get("allow_production_fallback", True),
+        )
 import json
 from pathlib import Path
 from typing import Any
 
 from loguru import logger
-
-
-SCHEMA_VERSION = "2.4.3a"
-EXCLUSION_POLICY_VERSION = "source_exclusion_v1"
 
 
 def _sha1_cache() -> dict[str, str]:
@@ -48,12 +101,39 @@ def _norm_path(p: str) -> str:
     return str(Path(p).resolve()).replace("\\", "/")
 
 
+def _is_path_within(path_val: str | Path, root_val: str | Path) -> bool:
+    """Return True if path_val is inside root_val (prefix-safe).
+
+    Uses Path.relative_to() — rejects sibling-prefix attacks like
+    root=\\assets\\safe against file=\\assets\\safe_evil\\clip.mp4.
+    """
+    try:
+        Path(path_val).resolve(strict=False).relative_to(Path(root_val).resolve(strict=False))
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 def plan_retrieval(
     storyboard_path: str | Path,
     top_k: int = 5,
     output_path: str | Path | None = None,
+    *,
+    search_context: AssetSearchContext | None = None,
 ) -> dict[str, Any]:
     storyboard_path = Path(storyboard_path)
+
+    # ── Reject unsupported database_path before any retrieval ──
+    if (
+        search_context is not None
+        and search_context.database_path is not None
+    ):
+        raise ValueError(
+            "AssetSearchContext.database_path is reserved for a future "
+            "database retrieval backend and is unsupported by the current "
+            "metadata/CLIP retrieval backend"
+        )
+
     sb = json.loads(storyboard_path.read_text(encoding="utf-8"))
     warnings: list[str] = []
 
@@ -99,6 +179,7 @@ def plan_retrieval(
         exclude_tags="",
         strict_quality=True,
         hard_subtitle_policy="keep",
+        search_context=search_context,
     )
     backend = "METADATA_FALLBACK"
     if stats.get("error"):
@@ -153,6 +234,12 @@ def plan_retrieval(
                 elif reason == "same_content_sha1":
                     excluded_sha1 += 1
                 continue
+
+            # ── Asset root scoping (Phase 2.8B) ──
+            if search_context is not None and search_context.asset_root is not None:
+                inside_root = _is_path_within(fp, search_context.asset_root) if fp else False
+                if not inside_root:
+                    continue  # asset_root boundary always enforced
 
             cs = c.get("start_time", 0) or 0
             ce = c.get("end_time", 0) or 0
